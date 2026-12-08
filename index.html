@@ -9520,6 +9520,603 @@ window.addEventListener('load', initApp);
   }
 
   /* =========================================================================
+     8. CÁ NHÂN HÓA TOÀN DIỆN THEO 4 LOẠI XE: XĂNG (ICE) • DẦU (DIESEL) • HYBRID • ĐIỆN (EV)
+        (Tự động biến đổi Mục 0, Mục 1 Cấu tạo & Hình ảnh, Mục 2 Bảo dưỡng, Mục 3 Sửa chữa, Mục 4 AI)
+     ========================================================================= */
+  const ORIGINAL_SYSTEMS_BACKUP = (typeof SYSTEMS !== 'undefined' && Array.isArray(SYSTEMS))
+    ? SYSTEMS.map(function (s) { return Object.assign({}, s); })
+    : [];
+
+  function detectPowertrainCategory(v) {
+    if (!v) return 'ICE';
+    const f = extractVehicleFields(v);
+    const vType = String(v.type || '').toUpperCase();
+    const sig = (vType + ' ' + f.engine + ' ' + (v.name || '') + ' ' + f.transmission).toLowerCase();
+    if (vType === 'EV' || vType === 'BEV' || /\b(ev|bev|thuần điện|mô-tơ điện|motor điện|kwh|pin cao áp)\b/.test(sig)) {
+      return 'EV';
+    }
+    if (vType.includes('HYBRID') || /\b(hybrid|hev|phev|e-cvt|ths)\b/.test(sig)) {
+      return 'HYBRID';
+    }
+    if (vType === 'DIESEL' || /\b(diesel|máy dầu|dầu|common rail|crdi|bi-turbo|vgt|tdi|2\.4d|2\.2d|2\.0d|2\.8d)\b/.test(sig)) {
+      return 'DIESEL';
+    }
+    return 'ICE';
+  }
+
+  function getActiveVehicleSafe() {
+    if (typeof VEHICLES === 'undefined') return null;
+    const vid = (typeof state !== 'undefined' && (state.vehicleId || state.selectedVehicleId)) || Object.keys(VEHICLES)[0];
+    return VEHICLES[vid] || null;
+  }
+
+  function extractVehicleFields(v) {
+    const sp = v.specs || {};
+    const ly = v.layout || {};
+    const engine = v.engine || sp.engine || 'Đang cập nhật';
+    const power = v.power || sp.power || '';
+    const torque = v.torque || sp.torque || '';
+    const compression = v.compression || sp.compression || '';
+    const transmission = v.transmission || sp.transmission || '';
+    const chassis = v.chassis || sp.chassis || ((v.suspension || '') + (v.brakes ? ' • ' + v.brakes : ''));
+    const layoutCode = (typeof ly === 'string' ? ly : ly.layoutCode) || 'FF';
+    const layoutDesc = (typeof ly === 'object' && ly.layoutDesc) || '';
+    return {
+      engine: engine,
+      power: power,
+      torque: torque,
+      compression: compression,
+      transmission: transmission,
+      chassis: chassis,
+      layoutCode: layoutCode,
+      layoutDesc: layoutDesc
+    };
+  }
+
+  // Tạo ảnh sơ đồ kỹ thuật SVG siêu sắc nét riêng cho từng xe & từng loại động cơ (khi xe chưa có ảnh chụp thực tế)
+  function buildDynamicPowertrainSvgDataUrl(v, category) {
+    const f = extractVehicleFields(v);
+    const title = (v.shortName || v.name || 'AutoMaster Pro').slice(0, 34);
+    const eng = (f.engine || '').slice(0, 46);
+    const pwr = (f.power + (f.torque ? ' • ' + f.torque : '')).slice(0, 44);
+
+    let accent = '#0284c7';
+    let badge = 'ĐỘNG CƠ XĂNG (ICE)';
+    let diagramShapes = '';
+
+    if (category === 'EV') {
+      accent = '#10b981';
+      badge = 'XE THUẦN ĐIỆN (BEV • KHÔNG ĐỘNG CƠ NHIỆT)';
+      diagramShapes =
+        '<rect x="180" y="135" width="440" height="140" rx="22" fill="#064e3b" stroke="#34d399" stroke-width="3"/>' +
+        '<text x="400" y="198" fill="#a7f3d0" font-size="20" font-weight="bold" text-anchor="middle">BỘ PIN CAO ÁP LITHIUM-ION (HV BATTERY PACK)</text>' +
+        '<text x="400" y="226" fill="#6ee7b7" font-size="14" text-anchor="middle">' + escHtml(f.compression || '400V – 800V DC • Làm mát dung dịch tuần hoàn') + '</text>' +
+        '<rect x="95" y="160" width="65" height="90" rx="14" fill="#0f766e" stroke="#5eead4" stroke-width="2.5"/>' +
+        '<text x="127" y="210" fill="#fff" font-size="13" font-weight="bold" text-anchor="middle">MÔ-TƠ</text>' +
+        '<rect x="640" y="160" width="75" height="90" rx="14" fill="#0f766e" stroke="#5eead4" stroke-width="2.5"/>' +
+        '<text x="677" y="210" fill="#fff" font-size="13" font-weight="bold" text-anchor="middle">INVERTER</text>' +
+        '<line x1="160" y1="205" x2="180" y2="205" stroke="#fb923c" stroke-width="5"/>' +
+        '<line x1="620" y1="205" x2="640" y2="205" stroke="#fb923c" stroke-width="5"/>';
+    } else if (category === 'DIESEL') {
+      accent = '#d97706';
+      badge = 'ĐỘNG CƠ DẦU DIESEL COMMON RAIL & TURBO';
+      diagramShapes =
+        '<rect x="115" y="135" width="230" height="140" rx="20" fill="#451a03" stroke="#f59e0b" stroke-width="3"/>' +
+        '<text x="230" y="192" fill="#fde68a" font-size="18" font-weight="bold" text-anchor="middle">KHỐI ĐỘNG CƠ DIESEL</text>' +
+        '<text x="230" y="218" fill="#fcd34d" font-size="13" text-anchor="middle">Tỷ số nén cao ~16:1 • Tự cháy</text>' +
+        '<rect x="375" y="135" width="165" height="62" rx="14" fill="#78350f" stroke="#fbbf24" stroke-width="2.5"/>' +
+        '<text x="457" y="171" fill="#fff" font-size="14" font-weight="bold" text-anchor="middle">RAIL 2.000+ BAR</text>' +
+        '<rect x="375" y="213" width="165" height="62" rx="14" fill="#7c2d12" stroke="#fb923c" stroke-width="2.5"/>' +
+        '<text x="457" y="249" fill="#fff" font-size="14" font-weight="bold" text-anchor="middle">TURBO VGT + DPF</text>' +
+        '<rect x="570" y="145" width="125" height="120" rx="18" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>' +
+        '<text x="632" y="210" fill="#7dd3fc" font-size="14" font-weight="bold" text-anchor="middle">HỘP SỐ / 4WD</text>';
+    } else if (category === 'HYBRID') {
+      accent = '#0ea5e9';
+      badge = 'HỆ TRUYỀN ĐỘNG LAI XĂNG - ĐIỆN (HYBRID)';
+      diagramShapes =
+        '<rect x="105" y="140" width="185" height="130" rx="18" fill="#0c4a6e" stroke="#38bdf8" stroke-width="3"/>' +
+        '<text x="197" y="200" fill="#e0f2fe" font-size="16" font-weight="bold" text-anchor="middle">ĐỘNG CƠ XĂNG</text>' +
+        '<text x="197" y="222" fill="#7dd3fc" font-size="12" text-anchor="middle">Chu trình Atkinson</text>' +
+        '<rect x="315" y="140" width="175" height="130" rx="18" fill="#065f46" stroke="#34d399" stroke-width="3"/>' +
+        '<text x="402" y="200" fill="#d1fae5" font-size="16" font-weight="bold" text-anchor="middle">MG1 / MG2 e-CVT</text>' +
+        '<text x="402" y="222" fill="#6ee7b7" font-size="12" text-anchor="middle">Inverter & Mô-tơ</text>' +
+        '<rect x="515" y="140" width="180" height="130" rx="18" fill="#1e1b4b" stroke="#818cf8" stroke-width="3"/>' +
+        '<text x="605" y="200" fill="#e0e7ff" font-size="16" font-weight="bold" text-anchor="middle">PIN HYBRID HV</text>' +
+        '<text x="605" y="222" fill="#a5b4fc" font-size="12" text-anchor="middle">Thu hồi năng lượng</text>';
+    } else {
+      accent = '#2563eb';
+      badge = 'ĐỘNG CƠ XĂNG PHUN TRỰC TIẾP / ĐA ĐIỂM (ICE)';
+      diagramShapes =
+        '<rect x="115" y="135" width="245" height="140" rx="20" fill="#1e3a8a" stroke="#60a5fa" stroke-width="3"/>' +
+        '<text x="237" y="192" fill="#dbeafe" font-size="18" font-weight="bold" text-anchor="middle">ĐỘNG CƠ XĂNG (SI)</text>' +
+        '<text x="237" y="218" fill="#93c5fd" font-size="13" text-anchor="middle">Bướm ga • Đánh lửa Bugi • VVT</text>' +
+        '<rect x="390" y="145" width="145" height="120" rx="18" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>' +
+        '<text x="462" y="210" fill="#7dd3fc" font-size="15" font-weight="bold" text-anchor="middle">HỘP SỐ AT/CVT</text>' +
+        '<rect x="565" y="145" width="130" height="120" rx="18" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5"/>' +
+        '<text x="630" y="210" fill="#cbd5e1" font-size="14" font-weight="bold" text-anchor="middle">CẦU ' + escHtml(f.layoutCode) + '</text>';
+    }
+
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="420" viewBox="0 0 800 420">' +
+      '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#020617"/></linearGradient></defs>' +
+      '<rect width="800" height="420" fill="url(#bg)"/>' +
+      '<g stroke="#1e293b" stroke-width="1"><line x1="0" y1="70" x2="800" y2="70"/><line x1="0" y1="350" x2="800" y2="350"/></g>' +
+      '<rect x="32" y="22" width="380" height="30" rx="15" fill="' + accent + '"/>' +
+      '<text x="222" y="42" fill="#ffffff" font-family="sans-serif" font-size="12" font-weight="bold" text-anchor="middle">' + badge + '</text>' +
+      '<text x="768" y="43" fill="#94a3b8" font-family="sans-serif" font-size="13" font-weight="bold" text-anchor="end">' + escHtml(title) + '</text>' +
+      diagramShapes +
+      '<text x="40" y="380" fill="#f8fafc" font-family="sans-serif" font-size="14" font-weight="bold">Cấu hình: ' + escHtml(eng) + '</text>' +
+      '<text x="40" y="402" fill="#38bdf8" font-family="sans-serif" font-size="13">' + escHtml(pwr) + '</text>' +
+      '</svg>';
+
+    return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+  }
+
+  // Lọc và biến đổi danh sách 26 hệ thống Mục 1 đúng bản chất Xăng / Dầu Diesel / Hybrid / Thuần điện EV
+  function syncSystemsForVehicle(v) {
+    if (!v || typeof SYSTEMS === 'undefined' || !Array.isArray(SYSTEMS) || ORIGINAL_SYSTEMS_BACKUP.length === 0) return;
+    const cat = detectPowertrainCategory(v);
+    const f = extractVehicleFields(v);
+
+    // Khôi phục từ bản gốc trước khi lọc
+    SYSTEMS.length = 0;
+    ORIGINAL_SYSTEMS_BACKUP.forEach(function (orig) {
+      SYSTEMS.push(Object.assign({}, orig));
+    });
+
+    if (cat === 'EV') {
+      // XE THUẦN ĐIỆN: Loại bỏ toàn bộ hệ thống động cơ nhiệt, nhiên liệu lỏng, bôi trơn máy nhiệt, đánh lửa, khí xả
+      const iceOnlyRegex = /(động cơ đốt trong|nhiên liệu|xăng|diesel|đánh lửa|bugi|khí xả|ống xả|xúc tác|bôi trơn động cơ|làm mát động cơ|turbo|tăng áp|bướm ga|trục khuỷu|piston|xupap|phân phối khí)/i;
+      const filtered = SYSTEMS.filter(function (s) {
+        const text = (s.name || '') + ' ' + (s.category || '') + ' ' + (s.id || '');
+        return !iceOnlyRegex.test(text);
+      });
+
+      const evCoreSystems = [
+        {
+          id: 'ev_hv_battery',
+          category: 'Hệ truyền động Điện Cao áp (BEV)',
+          name: 'Bộ Pin Cao áp (HV Battery Pack) & Quản lý BMS',
+          principle: 'Lưu trữ năng lượng điện một chiều (400V–800V DC) qua các module cell Lithium-ion/LFP. Hệ thống BMS giám sát điện áp từng cell, cân bằng sạc, điều khiển rơ-le Contactor chính và duy trì nhiệt độ tối ưu qua tấm làm mát dung dịch.',
+          components: ['Module cell pin HV', 'Mạch giám sát BMS & CSC', 'Rơ-le đóng ngắt Contactor & Cầu chì Pyrofuse', 'Cảm biến dòng điện Hall & Tấm làm mát pin'],
+          specs: f.compression || 'Điện áp danh định 400V – 800V DC • Chuẩn kháng nước IP67',
+          youtubeId: '3SAxXUIre28',
+          youtubeTitle: 'Cấu tạo & Nguyên lý Pin Cao áp trên Xe Thuần Điện (EV)'
+        },
+        {
+          id: 'ev_inverter_motor',
+          category: 'Hệ truyền động Điện Cao áp (BEV)',
+          name: 'Bộ Biến tần (Inverter) & Mô-tơ Điện Đồng bộ (PMSM)',
+          principle: 'Biến tần sử dụng các van bán dẫn IGBT/SiC chuyển đổi điện một chiều DC từ pin thành dòng xoay chiều 3 pha điều biến tần số để điều khiển tốc độ và mô-tơ xoắn tức thì của mô-tơ điện nam châm vĩnh cửu; đồng thời đảo chiều làm máy phát tái sinh năng lượng khi phanh.',
+          components: ['Khối công suất IGBT / Silicon Carbide (SiC)', 'Tụ điện DC-Link & Mạch điều khiển Gate Driver', 'Stator cuộn dây 3 pha & Rotor nam châm vĩnh cửu', 'Cảm biến vị trí góc quay Resolver'],
+          specs: f.power + (f.torque ? ' • ' + f.torque : ''),
+          youtubeId: 'esUb7G-OKiU',
+          youtubeTitle: 'Nguyên lý Bộ Biến tần Inverter & Mô-tơ Điện PMSM'
+        },
+        {
+          id: 'ev_obc_dcdc',
+          category: 'Hệ truyền động Điện Cao áp (BEV)',
+          name: 'Bộ Sạc Tích hợp (OBC), Cổng Sạc Nhanh DC & Bộ Chuyển đổi DC-DC',
+          principle: 'Bộ sạc OBC chỉnh lưu dòng điện xoay chiều AC dân dụng thành DC nạp vào pin cao áp. Khi sạc nhanh DC, dòng điện từ trụ sạc đi thẳng qua Contactor sạc nhanh vào pin. Bộ DC-DC hạ áp từ 400V xuống 13.8V để nuôi hệ thống điện thân xe và sạc ắc-quy 12V.',
+          components: ['Cổng sạc chuẩn CCS2 / Type 2', 'Mạch chỉnh lưu PFC & Biến áp cách ly OBC', 'Bộ hạ áp DC-DC Converter (thay thế máy phát điện)', 'Hệ thống bơm nhiệt (Heat Pump) sưởi & làm mát pin'],
+          specs: 'Sạc AC 11 kW / Sạc nhanh DC 150–250 kW • Hạ áp 13,8V DC',
+          youtubeId: '3SAxXUIre28',
+          youtubeTitle: 'Hệ thống Sạc Nhanh DC & Chuyển đổi Điện áp trên Xe Điện'
+        },
+        {
+          id: 'ev_reduction_gear',
+          category: 'Hệ truyền động Điện Cao áp (BEV)',
+          name: 'Hộp Giảm tốc Đơn cấp (Single-Speed Reduction Gear) & Vi sai',
+          principle: 'Do mô-tơ điện đạt mô-men xoắn cực đại ngay từ 0 vòng/phút và quay tới 15.000–18.000 v/p, xe điện không cần hộp số nhiều cấp hay ly hợp mà chỉ dùng 2 cặp bánh răng trụ nghiêng giảm tốc tỷ số cố định kết hợp khóa đỗ xe điện tử (Park Pawl).',
+          components: ['Trục sơ cấp nối trục Rotor mô-tơ', 'Cặp bánh răng giảm tốc 2 cấp tỷ số ~8.5:1 – 9.8:1', 'Cụm vi sai & Bán trục truyền động', 'Cơ cấu khóa đỗ Park Actuator'],
+          specs: f.transmission || 'Hộp số đơn cấp tỷ số truyền cố định • Bôi trơn vung té ATF/Gear Oil',
+          youtubeId: 'esUb7G-OKiU',
+          youtubeTitle: 'Cấu tạo Hộp Giảm Tốc Đơn Cấp Xe Điện'
+        }
+      ];
+
+      SYSTEMS.length = 0;
+      evCoreSystems.concat(filtered).forEach(function (item) { SYSTEMS.push(item); });
+    } else if (cat === 'DIESEL') {
+      // XE DẦU DIESEL: Loại bỏ hệ thống đánh lửa bugi / bướm ga xăng, thay bằng Common Rail, Turbo VGT, Bugi sấy & DPF
+      SYSTEMS.forEach(function (s) {
+        const text = (s.name || '') + ' ' + (s.id || '');
+        if (/nhiên liệu/i.test(text)) {
+          s.name = 'Hệ thống Phun dầu Điện tử Cao áp Common Rail (CRDi)';
+          s.principle = 'Bơm tiếp vận hút dầu Diesel qua lọc tách nước lên bơm cao áp piston hướng kính, nén nhiên liệu đạt áp suất 1.800 – 2.500 bar tích trữ trong ống phân phối chung (Common Rail). ECU điều khiển kim phun Piezo/Solenoid phun tơi nhiều giai đoạn (mồi, chính, sau) trực tiếp vào buồng cháy.';
+          s.components = ['Lọc nhiên liệu tách nước & Cảm biến báo nước', 'Bơm cao áp 2/3 piston & Van điều áp SCV/IMV', 'Ống phân phối Common Rail & Cảm biến áp suất FRP', 'Kim phun cao áp điện tử & Đường dầu hồi'];
+          s.specs = 'Áp suất ống Rail: 300 bar (garanti) – 2.200+ bar (toàn tải)';
+        } else if (/đánh lửa/i.test(text)) {
+          s.name = 'Hệ thống Sấy nóng Buồng đốt (Glow Plugs) & Tăng áp Turbo VGT';
+          s.principle = 'Động cơ Diesel không dùng tia lửa điện bugi mà tự bốc cháy nhờ nhiệt độ không khí nén tỷ số nén cao (~15,5:1 – 17,5:1). Khi khởi động nguội, rơ-le cấp dòng cho bugi sấy nung đỏ đầu nung đạt 900–1.000°C trong 3 giây. Turbo cánh biến thiên VGT điều chỉnh góc cánh hướng dòng khí xả để tăng áp suất nạp ở mọi dải tua.';
+          s.components = ['Bộ điều khiển sấy Glow Plug Control Module', '4 Bugi sấy gốm/kim loại nhiệt độ cao', 'Cụm Turbo tăng áp cánh biến thiên VGT / Bi-Turbo', 'Két làm mát khí nạp trung gian (Intercooler)'];
+          s.specs = f.engine;
+        } else if (/khí xả|ống xả/i.test(text)) {
+          s.name = 'Hệ thống Tuần hoàn Khí xả EGR, Bộ lọc Muội DPF & Xúc tác SCR';
+          s.principle = 'Van EGR trích một phần khí xả đã làm mát quay lại cổ hút để giảm nhiệt độ cháy, hạn chế khí độc NOx. Bộ lọc hạt DPF giữ lại muội than (bồ hóng) và tự động đốt tái sinh (Regeneration) ở 600°C khi đầy muội.';
+          s.components = ['Van EGR điều khiển điện & Két làm mát EGR', 'Bộ xúc tác oxy hóa DOC & Bộ lọc hạt DPF', 'Cảm biến chênh áp DPF & Cảm biến nhiệt độ khí xả', 'Hệ thống phun dung dịch Urê AdBlue SCR (chuẩn Euro 5)'];
+          s.specs = 'Tiêu chuẩn khí thải Euro 4 / Euro 5 • Cảm biến chênh áp DPF';
+        }
+      });
+    } else if (cat === 'HYBRID') {
+      // XE HYBRID: Bổ sung cụm Hệ thống Hybrid PSD / e-CVT & Pin HV lên đầu
+      const hasHybridSys = SYSTEMS.some(function (s) { return s.id === 'hybrid_psd_system'; });
+      if (!hasHybridSys) {
+        SYSTEMS.unshift({
+          id: 'hybrid_psd_system',
+          category: 'Hệ truyền động Lai Xăng - Điện (Hybrid)',
+          name: 'Bộ Chia Công suất Hành tinh (PSD / e-CVT), Inverter & Pin Hybrid HV',
+          principle: 'Kết hợp động cơ xăng chu trình Atkinson với 2 mô-tơ máy phát (MG1, MG2) qua bộ bánh răng hành tinh. Xe khởi hành êm ái bằng điện thuần túy ở tốc độ thấp, phối hợp cả xăng và điện khi tăng tốc mạnh, và thu hồi động năng sạc ngược về Pin HV mỗi khi nhả ga hoặc rà phanh.',
+          components: ['Động cơ xăng Atkinson hiệu suất nhiệt > 40%', 'Bộ chia công suất hành tinh & Mô-tơ MG1 / MG2', 'Bộ biến tần Inverter tích hợp DC-DC Converter', 'Khối Pin Hybrid NiMH / Li-ion & Quạt làm mát pin'],
+          specs: f.engine + ' • ' + f.power,
+          youtubeId: '3SAxXUIre28',
+          youtubeTitle: 'Nguyên lý Hoạt động Hệ thống Động cơ Hybrid'
+        });
+      }
+    }
+  }
+
+  // Bổ sung thông số Bảo dưỡng (5 chất lỏng, 5 lực siết, 4 dung sai, Lịch bảo dưỡng) chuẩn từng loại xe
+  function ensureVehicleMaintenanceData(v) {
+    if (!v) return;
+    const cat = detectPowertrainCategory(v);
+    const f = extractVehicleFields(v);
+
+    // 1. Đảm bảo Mục 2 có đủ 5 chất lỏng, 5 lực siết, 4 dung sai chuẩn theo loại động cơ nếu xe chưa có
+    if (!Array.isArray(v.fluids) || v.fluids.length === 0) {
+      if (cat === 'EV') {
+        v.fluids = [
+          { item: 'Dung dịch làm mát Pin HV & Inverter', spec: 'Coolant điện môi thấp chuyên dụng xe điện (Low-Conductivity)', cap: '8,5 – 12,0 Lít' },
+          { item: 'Dầu hộp giảm tốc đơn cấp (Trước / Sau)', spec: 'Dầu hộp số điện tử EV ATF / Gear Oil độ nhớt thấp', cap: '1,2 – 2,4 Lít' },
+          { item: 'Dầu phanh thủy lực', spec: 'DOT 4 LV (Độ nhớt thấp cho hệ thống phanh điện tử)', cap: '0,8 – 1,0 Lít' },
+          { item: 'Gas điều hòa bơm nhiệt (Heat Pump)', spec: 'Gas R1234yf / R134a + Dầu lốc điện POE cách điện cao', cap: '650 – 850 g' },
+          { item: 'Nước rửa kính & Ắc-quy phụ 12V', spec: 'Nước rửa kính chuẩn • Ắc-quy 12V AGM / LiFePO4', cap: '3,5 Lít / 45–60 Ah' }
+        ];
+      } else if (cat === 'DIESEL') {
+        v.fluids = [
+          { item: 'Dầu động cơ Diesel (kèm lọc nhớt)', spec: '5W-30 / 5W-40 đạt chuẩn ACEA C3 / API CK-4 (bảo vệ DPF)', cap: '6,5 – 8,2 Lít' },
+          { item: 'Dầu hộp số tự động / Cầu truyền động', spec: 'ATF độ nhớt thấp chính hãng + Dầu cầu GL-5 75W-85', cap: '8,5 – 10,5 Lít' },
+          { item: 'Nước làm mát động cơ Diesel', spec: 'Nước làm mát OAT/P-OAT pha sẵn 50/50 chống sôi', cap: '8,5 – 11,0 Lít' },
+          { item: 'Dung dịch xử lý khí thải (nếu có SCR)', spec: 'Dung dịch Urê tinh khiết AdBlue (ISO 22241)', cap: '12 – 18 Lít' },
+          { item: 'Dầu phanh & Gas điều hòa', spec: 'Dầu phanh DOT 4 • Gas điều hòa R134a / R1234yf', cap: '0,9 Lít / 550 g' }
+        ];
+      } else if (cat === 'HYBRID') {
+        v.fluids = [
+          { item: 'Dầu động cơ xăng Hybrid (kèm lọc)', spec: '0W-16 hoặc 0W-20 API SP / ILSAC GF-6B (tổng hợp toàn phần)', cap: '4,2 – 4,8 Lít' },
+          { item: 'Dầu hộp số vô cấp điện tử e-CVT', spec: 'ATF WS / Dầu chuyên dụng cách điện cho mô-tơ MG1/MG2', cap: '3,6 – 4,5 Lít' },
+          { item: 'Nước làm mát Động cơ & Mạch Inverter', spec: 'Super Long Life Coolant (2 bình chứa riêng biệt)', cap: '6,5 Lít + 2,1 Lít' },
+          { item: 'Dầu phanh tái sinh điện tử', spec: 'DOT 3 / DOT 4 (Xả gió bằng máy chẩn đoán chế độ ECB)', cap: '0,9 Lít' },
+          { item: 'Gas điều hòa lốc điện cao áp', spec: 'Gas R134a / R1234yf + Dầu lốc điện ND-OIL 11 cách điện', cap: '480 – 560 g' }
+        ];
+      } else {
+        v.fluids = [
+          { item: 'Dầu động cơ xăng (kèm lọc nhớt)', spec: '0W-20 / 5W-30 API SP / ILSAC GF-6A (Tổng hợp toàn phần)', cap: '4,2 – 5,0 Lít' },
+          { item: 'Dầu hộp số tự động AT / CVT', spec: 'ATF / CVTF đúng mã tiêu chuẩn nhà sản xuất', cap: '6,8 – 8,2 Lít' },
+          { item: 'Nước làm mát động cơ', spec: 'Nước làm mát OAT/P-OAT pha sẵn 50/50', cap: '6,2 – 7,5 Lít' },
+          { item: 'Dầu phanh thủy lực', spec: 'DOT 3 hoặc DOT 4 (Điểm sôi ướt > 155°C)', cap: '0,8 Lít' },
+          { item: 'Gas điều hòa cabin', spec: 'Gas R134a / Dầu lốc PAG 46', cap: '480 – 550 g' }
+        ];
+      }
+    }
+
+    if (!Array.isArray(v.torques) || v.torques.length === 0) {
+      if (cat === 'EV') {
+        v.torques = [
+          { part: 'Bu-lông treo khung bộ Pin Cao áp HV', nm: 65, note: 'Siết đối xứng từ tâm ra ngoài theo quy trình an toàn cao áp' },
+          { part: 'Đai ốc cực cáp cam cao áp Inverter / Mô-tơ', nm: 12, note: 'Bắt buộc ngắt Service Plug, dùng cờ-lê lực cách điện 1000V' },
+          { part: 'Ốc xả / châm dầu hộp giảm tốc đơn cấp', nm: 39, note: 'Thay mới vòng đệm nhôm mỗi lần thay dầu' },
+          { part: 'Đai ốc tắc-kê bánh xe', nm: 125, note: 'Siết chéo hình ngôi sao 5 đỉnh' },
+          { part: 'Bu-lông giá đỡ cụm phanh trước', nm: 110, note: 'Kiểm tra keo khóa ren và chốt trượt' }
+        ];
+      } else if (cat === 'DIESEL') {
+        v.torques = [
+          { part: 'Bu-lông nắp quy-lát động cơ Diesel', nm: 60, note: 'Siết xoắn ốc từ giữa ra ngoài 60 Nm + siết góc 90° + 90°' },
+          { part: 'Bu-lông kẹp giữ kim phun Common Rail', nm: 28, note: 'Thay mới long-đền đồng chắn lửa đáy kim phun & bu-lông kẹp' },
+          { part: 'Đầu nối ống dầu cao áp Common Rail', nm: 32, note: 'Dùng cờ-lê lực đầu hở, không bẻ cong ống thép chịu áp' },
+          { part: 'Ốc xả nhớt các-te động cơ', nm: 38, note: 'Thay mới long-đền nhôm/đồng chống rò rỉ' },
+          { part: 'Đai ốc tắc-kê bánh xe', nm: 130, note: 'Siết chéo hình ngôi sao 5/6 đỉnh' }
+        ];
+      } else {
+        v.torques = [
+          { part: 'Bu-lông nắp quy-lát (Cylinder Head)', nm: 45, note: 'Siết xoắn ốc từ giữa ra ngoài + siết góc theo tài liệu hãng' },
+          { part: 'Bugi đánh lửa Iridium', nm: 20, note: 'Dải chuẩn 18 – 22 Nm, không bôi mỡ đồng lên ren' },
+          { part: 'Ốc xả nhớt đáy các-te động cơ', nm: 35, note: 'Thay long-đền mới mỗi lần xả nhớt' },
+          { part: 'Đai ốc tắc-kê bánh xe', nm: 115, note: 'Siết chéo hình ngôi sao' },
+          { part: 'Bu-lông giá đỡ cụm phanh trước', nm: 108, note: 'Kiểm tra keo khóa ren và mỡ bôi trơn chốt trượt' }
+        ];
+      }
+    }
+
+    if (!Array.isArray(v.tolerances) || v.tolerances.length === 0) {
+      if (cat === 'EV') {
+        v.tolerances = [
+          { item: 'Điện trở cách điện Hệ thống Cao áp (HV)', std: 'Tiêu chuẩn mới: > 500 MΩ @ 500V/1000V DC', limit: 'Giới hạn tối thiểu: ≥ 100 Ω/Volt (báo lỗi cách điện nếu thấp hơn)' },
+          { item: 'Độ lệch điện áp giữa các Cell Pin (Cell Delta)', std: 'Trạng thái cân bằng: ≤ 15 mV (0,015 V)', limit: 'Giới hạn cảnh báo BMS: > 50 mV cần cân bằng hoặc thay module' },
+          { item: 'Độ dày đĩa phanh & má phanh tái sinh', std: 'Đĩa trước: 28,0 mm • Má phanh: 10,0 mm', limit: 'Đĩa min: 26,0 mm • Má min: 2,0 mm (vệ sinh chống kẹt do ít dùng)' },
+          { item: 'Góc đặt bánh xe (Độ chụm / Camber)', std: 'Độ chụm tổng: +1,5 mm ± 1,5 mm • Camber: -0°40\'', limit: 'Kiểm tra định kỳ mỗi 20.000 km do mô-men xoắn xe điện lớn' }
+        ];
+      } else if (cat === 'DIESEL') {
+        v.tolerances = [
+          { item: 'Áp suất nén cuối kỳ nén động cơ Diesel', std: 'Giá trị chuẩn: 2.600 – 3.100 kPa (26 – 31 bar)', limit: 'Tối thiểu: 2.100 kPa • Chênh lệch giữa các xi-lanh ≤ 250 kPa' },
+          { item: 'Áp suất ống Rail & Lượng dầu hồi kim phun', std: 'Garanti: 280 – 350 bar • Toàn tải: 1.800 – 2.200 bar', limit: 'Dầu hồi kim phun vượt > 35 ml/phút ở không tải → kim mòn' },
+          { item: 'Độ dày đĩa phanh trước / sau', std: 'Trước: 28,0 – 32,0 mm • Sau: 18,0 – 20,0 mm', limit: 'Giảm tối đa 2,0 mm so với độ dày tiêu chuẩn ban đầu' },
+          { item: 'Khí thải Đăng kiểm VN (Động cơ Diesel)', std: 'Độ khói (HSU): ≤ 50% HSU (Euro 4/5 theo QCVN)', limit: 'Đo gia tốc tự do 3 lần liên tiếp ở vòng tua ngắt nhiên liệu' }
+        ];
+      } else {
+        v.tolerances = [
+          { item: 'Áp suất nén buồng đốt động cơ Xăng', std: 'Giá trị chuẩn: 1.250 – 1.500 kPa (12,5 – 15 bar)', limit: 'Tối thiểu: 1.000 kPa • Chênh lệch giữa các xi-lanh ≤ 150 kPa' },
+          { item: 'Độ dày đĩa phanh trước / sau', std: 'Trước: 26,0 – 28,0 mm • Sau: 10,0 – 12,0 mm', limit: 'Đĩa min giảm tối đa 2,0 mm • Má phanh min 2,0 mm' },
+          { item: 'Góc đặt bánh xe trước (Camber / Toe)', std: 'Camber: -0°30\' ± 45\' • Độ chụm tổng: +2,0 mm ± 2,0 mm', limit: 'Chênh lệch Camber trái/phải ≤ 0°45\'' },
+          { item: 'Khí thải Đăng kiểm VN (Động cơ Xăng)', std: 'CO ≤ 0,5% thể tích • HC ≤ 300 ppm • Lambda: 0,97 – 1,03', limit: 'Đo ở không tải và không tải cao 2.500 v/p theo QCVN' }
+        ];
+      }
+    }
+
+    if (typeof MAINTENANCE_SCHEDULE !== 'undefined' && (!MAINTENANCE_SCHEDULE[v.id] || MAINTENANCE_SCHEDULE[v.id].length === 0)) {
+      if (cat === 'EV') {
+        MAINTENANCE_SCHEDULE[v.id] = [
+          { km: '10.000 km', time: '6 tháng', items: ['Kiểm tra mức & nồng độ dung dịch làm mát Pin cao áp (HV Battery)', 'Đảo lốp, cân bằng động & kiểm tra áp suất TPMS', 'Kiểm tra má phanh tái sinh & vệ sinh chốt trượt phanh', 'Quét lỗi hệ thống BMS, Inverter & mô-tơ truyền động'], cost: '600.000 – 1.100.000 đ' },
+          { km: '20.000 km', time: '12 tháng', items: ['Thay lọc gió điều hòa cabin than hoạt tính', 'Kiểm tra độ kín vỏ bộ pin dưới gầm & cáp cam cao áp', 'Kiểm tra thước lái điện EPS, rotuyn & giảm xóc', 'Cập nhật phần mềm điều khiển trung tâm & quản lý pin'], cost: '1.200.000 – 2.000.000 đ' },
+          { km: '40.000 km', time: '24 tháng', items: ['Thay dầu phanh DOT 4 & bảo dưỡng cụm piston phanh', 'Thay dầu hộp giảm tốc đơn cấp (Reduction Gear Oil)', 'Kiểm tra ắc-quy phụ 12V (thay nếu SOH < 70%)', 'Cân chỉnh góc đặt bánh xe (Độ chụm, Camber, Caster)'], cost: '2.800.000 – 4.500.000 đ' },
+          { km: '80.000 km', time: '48 tháng', items: ['Xả & thay mới toàn bộ dung dịch làm mát Pin/Inverter (hút chân không)', 'Kiểm tra cách điện cao áp (Insulation Resistance > 500 MΩ)', 'Bảo dưỡng hệ thống điều hòa bơm nhiệt (Heat Pump)'], cost: '4.500.000 – 7.500.000 đ' }
+        ];
+      } else if (cat === 'DIESEL') {
+        MAINTENANCE_SCHEDULE[v.id] = [
+          { km: '5.000 – 10.000 km', time: '6 tháng', items: ['Thay dầu động cơ Diesel chuẩn ACEA C3 / API CK-4 & lọc nhớt', 'Xả nước đáy lọc nhiên liệu Diesel (tách nước bảo vệ bơm cao áp)', 'Kiểm tra lọc gió động cơ, đảo lốp & kiểm tra phanh'], cost: '1.600.000 – 2.600.000 đ' },
+          { km: '20.000 km', time: '12 tháng', items: ['Thay lọc nhiên liệu tinh Diesel & lọc gió điều hòa', 'Kiểm tra độ kín đường ống nạp Turbo tăng áp & Intercooler', 'Kiểm tra mức dung dịch xử lý khí thải AdBlue / DPF (nếu có)'], cost: '2.800.000 – 4.200.000 đ' },
+          { km: '40.000 km', time: '24 tháng', items: ['Vệ sinh van tuần hoàn khí xả EGR & cảm biến áp suất khí nạp MAP', 'Thay dầu phanh DOT 4, dầu cầu trước/sau & hộp số phụ (nếu 4WD)', 'Kiểm tra dây curoa tổng & bi tăng tự động'], cost: '4.800.000 – 7.500.000 đ' },
+          { km: '80.000 km', time: '48 tháng', items: ['Thay dầu hộp số tự động ATF + lọc dầu hộp số', 'Thay nước làm mát động cơ & kiểm tra bộ lọc hạt muội than DPF', 'Kiểm tra hiệu chỉnh kim phun Common Rail & bugi sấy'], cost: '8.500.000 – 13.000.000 đ' }
+        ];
+      } else if (cat === 'HYBRID') {
+        MAINTENANCE_SCHEDULE[v.id] = [
+          { km: '5.000 – 10.000 km', time: '6 tháng', items: ['Thay dầu động cơ tổng hợp toàn phần 0W-16 / 0W-20 & lọc nhớt', 'Vệ sinh lưới lọc gió làm mát Pin Hybrid dưới hàng ghế sau', 'Đảo lốp, kiểm tra má phanh & trạng thái ắc-quy phụ 12V'], cost: '1.300.000 – 2.100.000 đ' },
+          { km: '20.000 km', time: '12 tháng', items: ['Thay lọc gió động cơ & lọc gió điều hòa cabin', 'Kiểm tra nước làm mát động cơ và nước làm mát Inverter riêng biệt', 'Quét dữ liệu chênh lệch điện áp các cell pin HV bằng máy chẩn đoán'], cost: '2.200.000 – 3.400.000 đ' },
+          { km: '40.000 km', time: '24 tháng', items: ['Thay dầu phanh DOT 4 (bắt buộc xả gió chuẩn chế độ Hybrid)', 'Kiểm tra hệ thống treo, rotuyn, cao su càng A', 'Vệ sinh họng ga điện tử & kim phun'], cost: '3.500.000 – 5.200.000 đ' },
+          { km: '80.000 km', time: '48 tháng', items: ['Thay dầu hộp số vô cấp điện tử e-CVT (ATF WS / chuyên dụng)', 'Thay bugi Iridium & kiểm tra bơm nước điện tử mạch Inverter', 'Thay nước làm mát động cơ + mạch Inverter'], cost: '6.500.000 – 9.800.000 đ' }
+        ];
+      } else {
+        MAINTENANCE_SCHEDULE[v.id] = [
+          { km: '5.000 – 10.000 km', time: '6 tháng', items: ['Thay dầu động cơ tổng hợp 0W-20 / 5W-30 & cốc lọc nhớt', 'Vệ sinh lọc gió động cơ, lọc gió điều hòa & kiểm tra nước làm mát', 'Đảo lốp, kiểm tra độ dày má phanh & áp suất lốp'], cost: '1.100.000 – 1.900.000 đ' },
+          { km: '20.000 km', time: '12 tháng', items: ['Thay lọc gió động cơ & lọc gió điều hòa cabin', 'Kiểm tra hệ thống treo MacPherson / đa liên kết, thước lái & rotuyn', 'Kiểm tra ắc-quy 12V & hệ thống sạc máy phát'], cost: '2.000.000 – 3.100.000 đ' },
+          { km: '40.000 km', time: '24 tháng', items: ['Thay dầu phanh DOT 4 & bảo dưỡng cụm phanh 4 bánh', 'Vệ sinh bướm ga điện tử, cảm biến MAF & súc rửa kim phun xăng', 'Thay lọc xăng (tùy thiết kế) & cân chỉnh độ chụm bánh xe'], cost: '3.600.000 – 5.500.000 đ' },
+          { km: '80.000 km', time: '48 tháng', items: ['Thay dầu hộp số tự động (ATF / CVT) & lọc dầu hộp số', 'Thay bộ 4 bugi Iridium & thay nước làm mát động cơ chính hãng', 'Kiểm tra dây đai dẫn động ngoài & bơm nước'], cost: '6.500.000 – 9.800.000 đ' }
+        ];
+      }
+    }
+  }
+
+  // Bổ sung bộ pan bệnh đặc trưng theo từng dòng xe & loại động cơ
+  function ensureVehicleFaultsData(v) {
+    if (!v || typeof COMMON_FAULTS === 'undefined') return;
+    const hasSpecific = COMMON_FAULTS.some(function (f) { return f.vehicleId === v.id; });
+    if (hasSpecific) return;
+
+    const cat = detectPowertrainCategory(v);
+    if (cat === 'EV') {
+      COMMON_FAULTS.unshift({
+        id: 'auto_fault_' + v.id + '_1',
+        vehicleId: v.id,
+        dtc: 'P0AA6 / BMS-HV',
+        system: 'Hệ thống Pin Cao áp & Truyền động Điện (' + v.shortName + ')',
+        title: '[' + v.shortName + '] Cảnh báo lỗi cách điện cao áp hoặc hạn chế công suất sạc nhanh DC',
+        symptom: 'Màn hình trung tâm báo lỗi hệ thống điện cao áp (HV System Fault), xe giới hạn tốc độ rùa bò (Turtle Mode) hoặc ngắt sạc nhanh DC giữa chừng.',
+        causes: ['Ẩm nước tại giắc cam cao áp dưới gầm hoặc cổng sạc CCS2', 'Ắc-quy phụ 12V yếu sụt áp khiến rơ-le Contactor không đóng ổn định', 'Chênh lệch điện áp cell pin hoặc cảm biến nhiệt độ dàn làm mát pin sai lệch'],
+        fix: ['Đo điện trở cách điện cao áp bằng đồng hồ Megaohm chuyên dụng (> 500 MΩ)', 'Kiểm tra điện áp ắc-quy 12V & vệ sinh, sấy khô giắc kết nối dưới gầm', 'Đọc dữ liệu độ lệch điện áp cell (Cell Delta < 30mV) và cân bằng lại pack pin'],
+        cost: '1.500.000 – 6.500.000 đ'
+      });
+    } else if (cat === 'HYBRID') {
+      COMMON_FAULTS.unshift({
+        id: 'auto_fault_' + v.id + '_1',
+        vehicleId: v.id,
+        dtc: 'P0A80 / P0A7F',
+        system: 'Hệ thống Hybrid & Làm mát Pin (' + v.shortName + ')',
+        title: '[' + v.shortName + '] Cảnh báo Check Hybrid System — Động cơ xăng nổ liên tục, hao xăng',
+        symptom: 'Xe báo "Check Hybrid System", pin sạc đầy/xả tụt rất nhanh, quạt làm mát pin chạy ồn và xe ít chuyển sang chế độ chạy điện EV.',
+        causes: ['Lưới lọc gió làm mát pin Hybrid bị bụi bẩn bít kín gây quá nhiệt pin', 'Suy giảm dung lượng một số module pin HV sau 120.000–160.000 km', 'Bơm nước làm mát mạch Inverter yếu hoặc kẹt'],
+        fix: ['Tháo vệ sinh sạch cửa hút gió & cánh quạt làm mát pin Hybrid', 'Đọc nội trở (Internal Resistance) từng cặp block pin trên máy chẩn đoán', 'Kiểm tra dòng chảy tuần hoàn nước làm mát Inverter và thay thế module lỗi'],
+        cost: '1.200.000 – 8.500.000 đ'
+      });
+    } else if (cat === 'DIESEL') {
+      COMMON_FAULTS.unshift({
+        id: 'auto_fault_' + v.id + '_1',
+        vehicleId: v.id,
+        dtc: 'P0401 / P0299 / P2002',
+        system: 'Động cơ Diesel Common Rail & Turbo (' + v.shortName + ')',
+        title: '[' + v.shortName + '] Xe ì máy, yếu công suất, ra khói đen hoặc tắc bộ lọc muội DPF',
+        symptom: 'Đạp ga lên dốc hoặc vượt xe cảm giác trễ ga rõ rệt, đèn Check Engine / DPF sáng, động cơ tự giới hạn vòng tua dưới 2.500 v/p.',
+        causes: ['Muội than đóng dày bít kẹt van tuần hoàn khí xả EGR và cổ hút', 'Rò rỉ ống cao su đường khí nạp sau Turbo / Intercooler hoặc kẹt cánh VGT', 'Lọc nhiên liệu Diesel nghẹt nước/cặn hoặc kim phun Common Rail hồi dầu nhiều'],
+        fix: ['Tháo vệ sinh toàn bộ họng hút, van EGR và cảm biến áp suất khí nạp MAP', 'Kiểm tra áp suất nén đường nạp Turbo & kiểm tra độ kín ống Intercooler', 'Thay lọc dầu Diesel chính hãng, đo lưu lượng dầu hồi 4 kim phun & tái sinh DPF'],
+        cost: '2.200.000 – 7.800.000 đ'
+      });
+    } else {
+      COMMON_FAULTS.unshift({
+        id: 'auto_fault_' + v.id + '_1',
+        vehicleId: v.id,
+        dtc: 'P0171 / P0300',
+        system: 'Hệ thống Phun xăng & Đánh lửa (' + v.shortName + ')',
+        title: '[' + v.shortName + '] Rung giật ở chế độ không tải (Garanti), hụt ga & báo nghèo nhiên liệu',
+        symptom: 'Vòng tua máy dao động khi dừng đèn đỏ bật điều hòa, xe tăng tốc kém bốc, tiêu hao nhiên liệu tăng bất thường.',
+        causes: ['Bướm ga điện tử đóng muội than & cảm biến lưu lượng khí nạp MAF bám bẩn', 'Bơm xăng yếu áp suất (dưới 3.2 bar) hoặc kim phun xăng tắc nghẽn', 'Bugi Iridium mòn khe hở lớn hoặc bỏ máy cục bộ ở 1 xi-lanh'],
+        fix: ['Vệ sinh họng ga điện tử, cảm biến MAF và cài đặt lại vị trí bướm ga (Throttle Reset)', 'Đo áp suất nhiên liệu trên ống rail & súc rửa kim phun bằng sóng siêu âm', 'Kiểm tra điện trở bô-bin đánh lửa và thay đúng mã bugi theo tiêu chuẩn xe'],
+        cost: '1.200.000 – 4.500.000 đ'
+      });
+    }
+  }
+
+  // Tạo khung Thẻ Cấu tạo & Sơ đồ Hình ảnh riêng biệt cho từng xe ở đầu Mục 1
+  function injectVehicleArchitectureBanner(v) {
+    const host = document.getElementById('mainContent');
+    if (!host || !v) return;
+    const old = document.getElementById('vehicleSpecificArchCard');
+    if (old) old.remove();
+
+    const cat = detectPowertrainCategory(v);
+    const f = extractVehicleFields(v);
+    const customPhoto = typeof state !== 'undefined' && state.customMedia && state.customMedia['veh_' + v.id] && state.customMedia['veh_' + v.id].photoUrl;
+    const visualUrl = customPhoto || buildDynamicPowertrainSvgDataUrl(v, cat);
+
+    const badgeMap = {
+      EV: { label: '⚡ XE THUẦN ĐIỆN (BEV • KHÔNG ĐỘNG CƠ NHIỆT)', cls: 'bg-emerald-600 text-white' },
+      DIESEL: { label: '🛢️ ĐỘNG CƠ DẦU DIESEL COMMON RAIL', cls: 'bg-amber-600 text-white' },
+      HYBRID: { label: '🔋 XE LAI XĂNG - ĐIỆN (HYBRID)', cls: 'bg-cyan-600 text-white' },
+      ICE: { label: '⛽ ĐỘNG CƠ XĂNG (ICE)', cls: 'bg-brand text-white' }
+    };
+    const b = badgeMap[cat] || badgeMap.ICE;
+
+    const card = document.createElement('div');
+    card.id = 'vehicleSpecificArchCard';
+    card.className = 'mb-5 p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-sky-50 via-white to-cyan-50 dark:from-slate-900 dark:via-slate-900 dark:to-sky-950/40 border border-sky-200 dark:border-sky-800/70 shadow-sm space-y-3.5';
+    card.innerHTML =
+      '<div class="flex flex-wrap items-center justify-between gap-2">' +
+        '<div>' +
+          '<div class="text-[11px] font-extrabold uppercase tracking-wider text-brand dark:text-sky-400">🚗 Cấu hình Cấu tạo & Sơ đồ Hệ truyền động Đặc thù theo Xe</div>' +
+          '<h3 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">' + escHtml(v.name) + '</h3>' +
+        '</div>' +
+        '<span class="px-3 py-1 rounded-full text-xs font-extrabold ' + b.cls + '">' + b.label + ' • ' + escHtml(f.layoutCode) + '</span>' +
+      '</div>' +
+      '<div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-center">' +
+        '<div class="lg:col-span-5 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950 shadow-inner">' +
+          '<img src="' + visualUrl + '" alt="' + escHtml(v.name) + '" class="w-full h-44 sm:h-48 object-cover"/>' +
+        '</div>' +
+        '<div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">' +
+          '<div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
+            '<div class="text-slate-400 font-bold">' + (cat === 'EV' ? '🔋 Nguồn động lực Điện' : '⚙️ Động cơ chính') + '</div>' +
+            '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.engine) + '</div>' +
+          '</div>' +
+          '<div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
+            '<div class="text-slate-400 font-bold">⚡ Công suất & Mô-men xoắn</div>' +
+            '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.power + (f.torque ? ' • ' + f.torque : '')) + '</div>' +
+          '</div>' +
+          '<div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
+            '<div class="text-slate-400 font-bold">🔄 Hộp số & Dẫn động</div>' +
+            '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.transmission + (f.layoutDesc ? ' • ' + f.layoutDesc : '')) + '</div>' +
+          '</div>' +
+          '<div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
+            '<div class="text-slate-400 font-bold">🛞 Hệ thống Treo & Phanh</div>' +
+            '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.chassis || 'Đang cập nhật') + '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    host.insertBefore(card, host.firstChild);
+  }
+
+  // Cập nhật ảnh tổng quan ở Mục 0 nếu xe mới chưa có ảnh riêng (không bị dùng chung 1 ảnh Camry)
+  function injectDynamicOverviewImageIfMissing(v) {
+    if (!v || typeof state === 'undefined') return;
+    const cat = detectPowertrainCategory(v);
+    if (!state.customMedia) state.customMedia = {};
+    const mKey = 'veh_' + v.id;
+    const existing = state.customMedia[mKey];
+    // Chỉ tự gắn sơ đồ động nếu xe chưa có ảnh chụp thực tế hoặc đang dùng ảnh tự sinh cũ
+    if (!existing || !existing.photoUrl || existing.isAutoSvg) {
+      if (!v.image || v.isCustom) {
+        state.customMedia[mKey] = {
+          photoUrl: buildDynamicPowertrainSvgDataUrl(v, cat),
+          photoCaption: 'Sơ đồ cấu trúc hệ truyền động ' + v.name + ' (Bấm "📷 Tải ảnh thực tế của xe" để thay ảnh chụp thật)',
+          isAutoSvg: true
+        };
+      }
+    }
+  }
+
+  // Sắp xếp ưu tiên pan bệnh của đúng xe & loại động cơ đang chọn lên đầu Mục 3
+  function prioritizeFaultsForVehicle(v) {
+    if (!v || typeof COMMON_FAULTS === 'undefined') return;
+    ensureVehicleFaultsData(v);
+    const cat = detectPowertrainCategory(v);
+
+    COMMON_FAULTS.sort(function (a, b) {
+      const aExact = a.vehicleId === v.id ? 3 : 0;
+      const bExact = b.vehicleId === v.id ? 3 : 0;
+      if (aExact !== bExact) return bExact - aExact;
+
+      function scoreFault(item) {
+        const txt = ((item.system || '') + ' ' + (item.title || '') + ' ' + (item.dtc || '')).toLowerCase();
+        if (cat === 'EV') return /pin|hv|bms|điện|inverter|sạc/.test(txt) ? 2 : (/xăng|diesel|bugi|xupap|dpf|egr/.test(txt) ? -2 : 0);
+        if (cat === 'DIESEL') return /diesel|dầu|common rail|dpf|egr|turbo|sấy/.test(txt) ? 2 : (/pin hv|bms|bugi đánh lửa/.test(txt) ? -2 : 0);
+        if (cat === 'HYBRID') return /hybrid|hv|inverter|mg1|mg2/.test(txt) ? 2 : 0;
+        return /xăng|gdi|bugi|bướm ga|maf/.test(txt) ? 1 : 0;
+      }
+      return scoreFault(b) - scoreFault(a);
+    });
+  }
+
+  // Đồng bộ ngữ cảnh xe đang chọn sang Mục 4 (Chẩn đoán AI)
+  function enhanceDiagnosisForVehicle(v) {
+    const host = document.getElementById('mainContent');
+    if (!host || !v) return;
+    const old = document.getElementById('diagVehicleContextBanner');
+    if (old) old.remove();
+
+    const cat = detectPowertrainCategory(v);
+    const f = extractVehicleFields(v);
+    const banner = document.createElement('div');
+    banner.id = 'diagVehicleContextBanner';
+    banner.className = 'mb-4 p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 flex flex-wrap items-center justify-between gap-2 text-xs';
+    banner.innerHTML =
+      '<div>' +
+        '<span class="font-extrabold text-brand dark:text-sky-300">🎯 Ngữ cảnh Chẩn đoán theo Xe [' + escHtml(cat) + ']: </span>' +
+        '<b class="text-slate-900 dark:text-white">' + escHtml(v.name) + '</b> ' +
+        '<span class="text-slate-600 dark:text-slate-300">(' + escHtml(f.engine) + ' • ' + escHtml(f.transmission) + ')</span>' +
+      '</div>' +
+      '<span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 font-bold text-brand dark:text-sky-400">Đã lọc hệ thống & pan bệnh theo chuẩn ' + escHtml(cat) + '</span>';
+    host.insertBefore(banner, host.firstChild);
+
+    const sel = document.getElementById('diagFaultSelect');
+    if (sel && Array.isArray(COMMON_FAULTS)) {
+      const exactFault = COMMON_FAULTS.find(function (item) { return item.vehicleId === v.id; });
+      if (exactFault && sel.selectedIndex === 0) {
+        const opt = Array.from(sel.options).find(function (o) { return o.value === exactFault.id; });
+        if (opt) sel.value = opt.value;
+      }
+    }
+  }
+
+  // Móc nối vào đúng hàm renderModule của file gốc để luôn cập nhật theo xe đang chọn
+  function attachVehiclePersonalizationHooks() {
+    if (typeof window.renderModule === 'function') {
+      const origRender = window.renderModule;
+      window.renderModule = function () {
+        const v = getActiveVehicleSafe();
+        const mod = (typeof state !== 'undefined' && (state.module || state.activeModule)) || '';
+        if (v) {
+          injectDynamicOverviewImageIfMissing(v);
+          syncSystemsForVehicle(v);
+          ensureVehicleMaintenanceData(v);
+          if (mod === 'faults' || mod === 'diagnosis') {
+            prioritizeFaultsForVehicle(v);
+          }
+        }
+        const res = origRender.apply(this, arguments);
+        if (v) {
+          if (mod === 'systems') injectVehicleArchitectureBanner(v);
+          if (mod === 'diagnosis') enhanceDiagnosisForVehicle(v);
+        }
+        return res;
+      };
+    }
+
+    if (typeof window.runAiDiagnosis === 'function') {
+      const origDiag = window.runAiDiagnosis;
+      window.runAiDiagnosis = function () {
+        const v = getActiveVehicleSafe();
+        const f = v ? extractVehicleFields(v) : null;
+        const cat = v ? detectPowertrainCategory(v) : 'ICE';
+        const symptomInp = document.getElementById('diagSymptomInput') || document.getElementById('aiSymptomInput');
+        if (v && symptomInp && symptomInp.value && symptomInp.value.indexOf(v.shortName) === -1) {
+          const origVal = symptomInp.value;
+          symptomInp.value = '[Xe: ' + v.name + ' | Loại: ' + cat + ' | Động cơ: ' + f.engine + ' | Hộp số: ' + f.transmission + '] ' + origVal;
+          const out = origDiag.apply(this, arguments);
+          symptomInp.value = origVal;
+          return out;
+        }
+        return origDiag.apply(this, arguments);
+      };
+    }
+  }
+
+  /* =========================================================================
      9. KHỞI CHẠY TỰ ĐỘNG NGAY SAU KHI FILE GỐC ĐÃ NẠP XONG
      ========================================================================= */
   injectCloudButton();
