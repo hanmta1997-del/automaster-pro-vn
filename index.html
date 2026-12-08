@@ -8621,11 +8621,8 @@ window.addEventListener('load', initApp);
   };
 
   window.requireAdminForCloudWrite = function (actionLabel) {
-    // Nếu chưa kết nối Cloud thì cho thao tác cục bộ bình thường
     if (!cloudState.configured) return true;
-    // Nếu đã đăng nhập Admin thì cho phép toàn quyền
     if (cloudState.user) return true;
-    // Nếu chưa đăng nhập Admin ở Cấp độ 2 -> mở hộp đăng nhập Admin
     if (typeof closeModal === 'function') closeModal();
     window.openAdminLoginModal();
     if (typeof showToast === 'function') {
@@ -8793,7 +8790,7 @@ window.addEventListener('load', initApp);
       }
 
       cloudState.lastSyncAt = new Date().toLocaleTimeString('vi-VN');
-      if (typeof renderCurrentModule === 'function') renderCurrentModule();
+      if (typeof window.renderModule === 'function') window.renderModule();
       if (!silent) showToast('☁️ Đã đồng bộ dữ liệu mới nhất từ Supabase (' + cloudState.lastSyncAt + ')!');
     } catch (e) {
       console.warn('Pull cloud error:', e);
@@ -9267,8 +9264,21 @@ window.addEventListener('load', initApp);
      ========================================================================= */
   function getActiveVehicleSafe() {
     if (typeof VEHICLES === 'undefined') return null;
-    const vid = (typeof state !== 'undefined' && state.selectedVehicleId) || Object.keys(VEHICLES)[0];
+    const vid = (typeof state !== 'undefined' && (state.vehicleId || state.selectedVehicleId)) || Object.keys(VEHICLES)[0];
     return VEHICLES[vid] || null;
+  }
+
+  function extractVehicleFields(v) {
+    const sp = v.specs || {};
+    const ly = v.layout || {};
+    const engine = v.engine || sp.engine || 'Đang cập nhật';
+    const power = v.power || sp.power || '';
+    const torque = v.torque || sp.torque || '';
+    const transmission = v.transmission || sp.transmission || '';
+    const chassis = v.chassis || sp.chassis || ((v.suspension || '') + (v.brakes ? ' • ' + v.brakes : ''));
+    const layoutCode = (typeof ly === 'string' ? ly : ly.layoutCode) || 'FF';
+    const layoutDesc = (typeof ly === 'object' && ly.layoutDesc) || '';
+    return { engine: engine, power: power, torque: torque, transmission: transmission, chassis: chassis, layoutCode: layoutCode, layoutDesc: layoutDesc };
   }
 
   // Bổ sung lịch bảo dưỡng chuẩn cho các dòng xe mới thêm (theo loại động cơ ICE / DIESEL / HYBRID / EV)
@@ -9276,14 +9286,16 @@ window.addEventListener('load', initApp);
     if (!v || typeof MAINTENANCE_SCHEDULE === 'undefined') return;
     if (MAINTENANCE_SCHEDULE[v.id] && MAINTENANCE_SCHEDULE[v.id].length > 0) return;
 
+    const f = extractVehicleFields(v);
     const vType = String(v.type || 'ICE').toUpperCase();
-    const isEV = vType.includes('EV') || /điện|bev|kwh/i.test((v.engine || '') + ' ' + (v.name || ''));
-    const isHybrid = vType.includes('HYBRID') || /hybrid|hev|phev/i.test((v.engine || '') + ' ' + (v.name || ''));
-    const isDiesel = /diesel|dầu|bi-turbo|tdi|crdi|2\.4d|2\.2d|2\.0d/i.test((v.engine || '') + ' ' + (v.name || ''));
+    const sig = (f.engine + ' ' + (v.name || '')).toLowerCase();
+    const isEV = vType.includes('EV') || /điện|bev|kwh/.test(sig);
+    const isHybrid = vType.includes('HYBRID') || /hybrid|hev|phev/.test(sig);
+    const isDiesel = vType.includes('DIESEL') || /diesel|dầu|bi-turbo|tdi|crdi|2\.4d|2\.2d|2\.0d/.test(sig);
 
     if (isEV) {
       MAINTENANCE_SCHEDULE[v.id] = [
-        { km: '10.000 km', time: '6 tháng', items: ['Kiểm tra mức & nồng độ nước làm mát Pin cao áp (HV Battery)', 'Đảo lốp, cân bằng động & kiểm tra áp suất TPMS', 'Kiểm tra má phanh tái sinh & đĩa phanh (chống kẹt ắc-quy 12V)', 'Quét lỗi hệ thống BMS, Inverter & mô-tơ truyền động'], cost: '600.000 – 1.100.000 đ' },
+        { km: '10.000 km', time: '6 tháng', items: ['Kiểm tra mức & nồng độ nước làm mát Pin cao áp (HV Battery)', 'Đảo lốp, cân bằng động & kiểm tra áp suất TPMS', 'Kiểm tra má phanh tái sinh & đĩa phanh', 'Quét lỗi hệ thống BMS, Inverter & mô-tơ truyền động'], cost: '600.000 – 1.100.000 đ' },
         { km: '20.000 km', time: '12 tháng', items: ['Thay lọc gió điều hòa cabin than hoạt tính', 'Kiểm tra độ kín vỏ bộ pin dưới gầm & cáp cam cao áp', 'Kiểm tra thước lái điện EPS, rotuyn & giảm xóc', 'Cập nhật phần mềm điều khiển trung tâm & quản lý pin'], cost: '1.200.000 – 2.000.000 đ' },
         { km: '40.000 km', time: '24 tháng', items: ['Thay dầu phanh DOT 4 & bảo dưỡng cụm piston phanh', 'Thay dầu hộp giảm tốc đơn cấp (Reduction Gear Oil)', 'Kiểm tra ắc-quy phụ 12V (thay nếu SOH < 70%)', 'Cân chỉnh góc đặt bánh xe (Độ chụm, Camber, Caster)'], cost: '2.800.000 – 4.500.000 đ' },
         { km: '80.000 km', time: '48 tháng', items: ['Xả & thay mới toàn bộ dung dịch làm mát Pin/Inverter (hút chân không)', 'Kiểm tra cách điện cao áp (Insulation Resistance > 500 MΩ)', 'Bảo dưỡng hệ thống điều hòa bơm nhiệt (Heat Pump)'], cost: '4.500.000 – 7.500.000 đ' }
@@ -9318,10 +9330,12 @@ window.addEventListener('load', initApp);
     const hasSpecific = COMMON_FAULTS.some(function (f) { return f.vehicleId === v.id; });
     if (hasSpecific) return;
 
+    const f = extractVehicleFields(v);
     const vType = String(v.type || 'ICE').toUpperCase();
-    const isEV = vType.includes('EV') || /điện|bev|kwh/i.test((v.engine || '') + ' ' + (v.name || ''));
-    const isHybrid = vType.includes('HYBRID') || /hybrid|hev|phev/i.test((v.engine || '') + ' ' + (v.name || ''));
-    const isDiesel = /diesel|dầu|bi-turbo|tdi|crdi|2\.4d|2\.2d|2\.0d/i.test((v.engine || '') + ' ' + (v.name || ''));
+    const sig = (f.engine + ' ' + (v.name || '')).toLowerCase();
+    const isEV = vType.includes('EV') || /điện|bev|kwh/.test(sig);
+    const isHybrid = vType.includes('HYBRID') || /hybrid|hev|phev/.test(sig);
+    const isDiesel = vType.includes('DIESEL') || /diesel|dầu|bi-turbo|tdi|crdi|2\.4d|2\.2d|2\.0d/.test(sig);
 
     if (isEV) {
       COMMON_FAULTS.unshift({
@@ -9378,8 +9392,10 @@ window.addEventListener('load', initApp);
   function injectVehicleArchitectureBanner(v) {
     const host = document.getElementById('mainContent');
     if (!host || !v) return;
-    if (document.getElementById('vehicleSpecificArchCard')) return;
+    const old = document.getElementById('vehicleSpecificArchCard');
+    if (old) old.remove();
 
+    const f = extractVehicleFields(v);
     const card = document.createElement('div');
     card.id = 'vehicleSpecificArchCard';
     card.className = 'mb-5 p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-sky-50 via-white to-cyan-50 dark:from-slate-900 dark:via-slate-900 dark:to-sky-950/40 border border-sky-200 dark:border-sky-800/70 shadow-sm space-y-3';
@@ -9389,44 +9405,46 @@ window.addEventListener('load', initApp);
           '<div class="text-[11px] font-extrabold uppercase tracking-wider text-brand dark:text-sky-400">🚗 Cấu hình Cấu tạo & Nguyên lý Đặc thù theo Xe đang chọn</div>' +
           '<h3 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">' + escHtml(v.name) + '</h3>' +
         '</div>' +
-        '<span class="px-3 py-1 rounded-full bg-brand text-white text-xs font-extrabold">' + escHtml(v.type || 'ICE') + ' • ' + escHtml(v.layout || 'FF') + '</span>' +
+        '<span class="px-3 py-1 rounded-full bg-brand text-white text-xs font-extrabold">' + escHtml(v.type || 'ICE') + ' • ' + escHtml(f.layoutCode) + '</span>' +
       '</div>' +
       '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">' +
         '<div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
           '<div class="text-slate-400 font-bold">⚙️ Động cơ / Nguồn động lực</div>' +
-          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(v.engine || 'Đang cập nhật') + '</div>' +
+          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.engine) + '</div>' +
         '</div>' +
         '<div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
           '<div class="text-slate-400 font-bold">⚡ Công suất & Mô-men xoắn</div>' +
-          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml((v.power || '') + (v.torque ? ' • ' + v.torque : '')) + '</div>' +
+          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.power + (f.torque ? ' • ' + f.torque : '')) + '</div>' +
         '</div>' +
         '<div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
           '<div class="text-slate-400 font-bold">🔄 Hộp số & Dẫn động</div>' +
-          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml((v.transmission || '') + (v.drivetrain ? ' • ' + v.drivetrain : '')) + '</div>' +
+          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.transmission + (f.layoutDesc ? ' • ' + f.layoutDesc : '')) + '</div>' +
         '</div>' +
         '<div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
           '<div class="text-slate-400 font-bold">🛞 Hệ thống Treo & Phanh</div>' +
-          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml((v.suspension || '') + (v.brakes ? ' • ' + v.brakes : '')) + '</div>' +
+          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.chassis || 'Đang cập nhật') + '</div>' +
         '</div>' +
       '</div>';
 
     host.insertBefore(card, host.firstChild);
   }
 
-  // Sắp xếp ưu tiên pan bệnh của đúng xe đang chọn lên đầu Mục 3 & thêm badge nhận diện xe
+  // Sắp xếp ưu tiên pan bệnh của đúng xe đang chọn lên đầu Mục 3
   function prioritizeFaultsForVehicle(v) {
     if (!v || typeof COMMON_FAULTS === 'undefined') return;
     ensureVehicleFaultsData(v);
+    const f = extractVehicleFields(v);
     const vType = String(v.type || 'ICE').toUpperCase();
-    const isEV = vType.includes('EV') || /điện|bev|kwh/i.test((v.engine || '') + ' ' + (v.name || ''));
-    const isHybrid = vType.includes('HYBRID') || /hybrid|hev|phev/i.test((v.engine || '') + ' ' + (v.name || ''));
+    const sig = (f.engine + ' ' + (v.name || '')).toLowerCase();
+    const isEV = vType.includes('EV') || /điện|bev|kwh/.test(sig);
+    const isHybrid = vType.includes('HYBRID') || /hybrid|hev|phev/.test(sig);
 
     COMMON_FAULTS.sort(function (a, b) {
       const aExact = a.vehicleId === v.id ? 2 : 0;
       const bExact = b.vehicleId === v.id ? 2 : 0;
       if (aExact !== bExact) return bExact - aExact;
-      const aMatchType = (isEV && /pin|hv|bms|điện/i.test(a.system + a.title)) || (isHybrid && /hybrid|hv|inverter/i.test(a.system + a.title)) ? 1 : 0;
-      const bMatchType = (isEV && /pin|hv|bms|điện/i.test(b.system + b.title)) || (isHybrid && /hybrid|hv|inverter/i.test(b.system + b.title)) ? 1 : 0;
+      const aMatchType = (isEV && /pin|hv|bms|điện/i.test((a.system || '') + (a.title || ''))) || (isHybrid && /hybrid|hv|inverter/i.test((a.system || '') + (a.title || ''))) ? 1 : 0;
+      const bMatchType = (isEV && /pin|hv|bms|điện/i.test((b.system || '') + (b.title || ''))) || (isHybrid && /hybrid|hv|inverter/i.test((b.system || '') + (b.title || ''))) ? 1 : 0;
       return bMatchType - aMatchType;
     });
   }
@@ -9435,38 +9453,39 @@ window.addEventListener('load', initApp);
   function enhanceDiagnosisForVehicle(v) {
     const host = document.getElementById('mainContent');
     if (!host || !v) return;
-    if (!document.getElementById('diagVehicleContextBanner')) {
-      const banner = document.createElement('div');
-      banner.id = 'diagVehicleContextBanner';
-      banner.className = 'mb-4 p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 flex flex-wrap items-center justify-between gap-2 text-xs';
-      banner.innerHTML =
-        '<div>' +
-          '<span class="font-extrabold text-brand dark:text-sky-300">🎯 Ngữ cảnh Chẩn đoán theo Xe: </span>' +
-          '<b class="text-slate-900 dark:text-white">' + escHtml(v.name) + '</b> ' +
-          '<span class="text-slate-600 dark:text-slate-300">(' + escHtml(v.engine || '') + ' • ' + escHtml(v.transmission || '') + ')</span>' +
-        '</div>' +
-        '<span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 font-bold text-brand dark:text-sky-400">Tự động lọc pan bệnh & dữ liệu AI theo xe</span>';
-      host.insertBefore(banner, host.firstChild);
-    }
+    const old = document.getElementById('diagVehicleContextBanner');
+    if (old) old.remove();
 
-    // Tự chọn pan bệnh khớp với xe hiện tại nếu danh sách chọn đang ở pan bệnh của xe khác
+    const f = extractVehicleFields(v);
+    const banner = document.createElement('div');
+    banner.id = 'diagVehicleContextBanner';
+    banner.className = 'mb-4 p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 flex flex-wrap items-center justify-between gap-2 text-xs';
+    banner.innerHTML =
+      '<div>' +
+        '<span class="font-extrabold text-brand dark:text-sky-300">🎯 Ngữ cảnh Chẩn đoán theo Xe: </span>' +
+        '<b class="text-slate-900 dark:text-white">' + escHtml(v.name) + '</b> ' +
+        '<span class="text-slate-600 dark:text-slate-300">(' + escHtml(f.engine) + ' • ' + escHtml(f.transmission) + ')</span>' +
+      '</div>' +
+      '<span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 font-bold text-brand dark:text-sky-400">Tự động lọc pan bệnh & dữ liệu AI theo xe</span>';
+    host.insertBefore(banner, host.firstChild);
+
     const sel = document.getElementById('diagFaultSelect');
     if (sel && Array.isArray(COMMON_FAULTS)) {
-      const exactIdx = COMMON_FAULTS.findIndex(function (f) { return f.vehicleId === v.id; });
-      if (exactIdx >= 0 && sel.selectedIndex === 0) {
-        const opt = Array.from(sel.options).find(function (o) { return o.value === COMMON_FAULTS[exactIdx].id; });
+      const exactFault = COMMON_FAULTS.find(function (item) { return item.vehicleId === v.id; });
+      if (exactFault && sel.selectedIndex === 0) {
+        const opt = Array.from(sel.options).find(function (o) { return o.value === exactFault.id; });
         if (opt) sel.value = opt.value;
       }
     }
   }
 
-  // Móc nối vào hàm renderCurrentModule & runAiDiagnosis để luôn cập nhật theo xe đang chọn
+  // Móc nối vào đúng hàm renderModule của file gốc để luôn cập nhật theo xe đang chọn
   function attachVehiclePersonalizationHooks() {
-    if (typeof window.renderCurrentModule === 'function') {
-      const origRender = window.renderCurrentModule;
-      window.renderCurrentModule = function () {
+    if (typeof window.renderModule === 'function') {
+      const origRender = window.renderModule;
+      window.renderModule = function () {
         const v = getActiveVehicleSafe();
-        const mod = (typeof state !== 'undefined' && state.activeModule) || '';
+        const mod = (typeof state !== 'undefined' && (state.module || state.activeModule)) || '';
         if (v) {
           ensureVehicleMaintenanceData(v);
           if (mod === 'faults' || mod === 'diagnosis') {
@@ -9482,15 +9501,15 @@ window.addEventListener('load', initApp);
       };
     }
 
-    // Gắn thông tin xe đang chọn vào prompt khi bấm Chẩn đoán AI ở Mục 4
     if (typeof window.runAiDiagnosis === 'function') {
       const origDiag = window.runAiDiagnosis;
       window.runAiDiagnosis = function () {
         const v = getActiveVehicleSafe();
+        const f = v ? extractVehicleFields(v) : null;
         const symptomInp = document.getElementById('diagSymptomInput') || document.getElementById('aiSymptomInput');
         if (v && symptomInp && symptomInp.value && symptomInp.value.indexOf(v.shortName) === -1) {
           const origVal = symptomInp.value;
-          symptomInp.value = '[Xe: ' + v.name + ' | Động cơ: ' + (v.engine || '') + ' | Hộp số: ' + (v.transmission || '') + '] ' + origVal;
+          symptomInp.value = '[Xe: ' + v.name + ' | Động cơ: ' + f.engine + ' | Hộp số: ' + f.transmission + '] ' + origVal;
           const out = origDiag.apply(this, arguments);
           symptomInp.value = origVal;
           return out;
@@ -9508,12 +9527,12 @@ window.addEventListener('load', initApp);
   attachVehiclePersonalizationHooks();
   if (document.readyState === 'complete') {
     window.initSupabaseCloud();
-    if (typeof renderCurrentModule === 'function') renderCurrentModule();
+    if (typeof window.renderModule === 'function') window.renderModule();
   } else {
     window.addEventListener('load', function () {
       injectCloudButton();
       window.initSupabaseCloud();
-      if (typeof renderCurrentModule === 'function') renderCurrentModule();
+      if (typeof window.renderModule === 'function') window.renderModule();
     });
   }
 })();
