@@ -8484,9 +8484,9 @@ window.addEventListener('load', initApp);
 <!-- =========================================================================
      GÓI MỞ RỘNG: SUPABASE CLOUD SYNC + PHÂN QUYỀN CẤP ĐỘ 2 (AUTOMASTER PRO VN)
      HƯỚNG DẪN DÁN (30 GIÂY):
-     1. Mở file automaster_pro_vn.html gốc của bạn bằng Notepad / VS Code / GitHub.
+     1. Mở file index.html của bạn bằng Notepad / VS Code / GitHub.
      2. Kéo xuống dòng cuối cùng, dán TOÀN BỘ đoạn mã này NGAY TRƯỚC thẻ </body>.
-     3. Lưu lại (đổi tên thành index.html nếu đưa lên GitHub Pages) và mở chạy ngay!
+     3. Lưu lại (Commit changes) và mở chạy ngay!
      ========================================================================= -->
 
 <!-- Thư viện chính thức Supabase JS v2 (Hỗ trợ cả Publishable Key sb_publishable_...) -->
@@ -8530,13 +8530,11 @@ window.addEventListener('load', initApp);
 
   /* =========================================================================
      1. CẤU HÌNH SUPABASE CLOUD CẤP ĐỘ 2
-        (Có thể dán qua nút ☁️ Cloud trong App để test trước, sau đó điền cố định
-         vào 2 dòng dưới đây trước khi tải file index.html lên GitHub Pages)
      ========================================================================= */
   const CLOUD_CONFIG = {
     supabaseUrl: 'https://nvhgtqtcnnyzajbigytp.supabase.co',
     supabaseAnonKey: 'sb_publishable_6ggHO-NzYX-0RaVyxShp1A_bdg4UuLG',
-    lockMode: 'LEVEL_2',   // Cấp độ 2: Xem công khai • Chỉ Admin đăng nhập mới Thêm/Sửa/Xóa
+    lockMode: 'LEVEL_2',
     storageBucket: 'automaster-files'
   };
 
@@ -8559,7 +8557,7 @@ window.addEventListener('load', initApp);
   }
 
   /* =========================================================================
-     2. TỰ ĐỘNG GẮN NÚT "☁️ Cloud" VÀO THANH TIÊU ĐỀ FILE GỐC (KHÔNG PHẢI SỬA HTML)
+     2. TỰ ĐỘNG GẮN NÚT "☁️ Cloud" VÀO THANH TIÊU ĐỀ FILE GỐC
      ========================================================================= */
   function injectCloudButton() {
     if (document.getElementById('cloudStatusBtn')) return;
@@ -8608,137 +8606,66 @@ window.addEventListener('load', initApp);
   }
 
   /* =========================================================================
-     7. VÁ ĐỒNG BỘ GEMINI API KEY & NÂNG CẤP MODEL TẠO ẢNH CHUẨN GOOGLE AI STUDIO
+     3. PHÂN QUYỀN CẤP ĐỘ 2: KIỂM TRA QUYỀN ADMIN & HỘP ĐĂNG NHẬP
      ========================================================================= */
-  function syncGeminiKeyEverywhere(rawKey) {
-    const k = String(rawKey || '').trim();
-    safeStorageSet('automaster_gemini_key', k);
-    if (typeof state !== 'undefined' && state) state.geminiApiKey = k;
-    return k;
-  }
-
-  // Tự đồng bộ ngay khi tải trang
-  syncGeminiKeyEverywhere(safeStorageGet('automaster_gemini_key', '') || (typeof state !== 'undefined' && state.geminiApiKey) || '');
-
-  window.saveApiKey = function () {
-    const inp = document.getElementById('apiKeyInput') || document.getElementById('geminiKeyInput');
-    const val = syncGeminiKeyEverywhere(inp ? inp.value : '');
-    closeModal();
-    showToast(val ? '✅ Đã lưu Gemini API Key (' + val.slice(0, 6) + '••••)!' : 'Đã xóa API Key');
+  window.openAdminLoginModal = function () {
+    const modal = document.getElementById('adminLoginModal');
+    const errBox = document.getElementById('lockErrorMsg');
+    if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+    if (modal) modal.classList.remove('hidden');
   };
 
-  window.clearApiKey = function () {
-    syncGeminiKeyEverywhere('');
-    closeModal();
-    showToast('Đã xóa Gemini API Key');
+  window.closeAdminLoginModal = function () {
+    const modal = document.getElementById('adminLoginModal');
+    if (modal) modal.classList.add('hidden');
   };
 
-  window.generateAIImage = async function (topicVi, targetId, saveKey) {
-    const box = document.getElementById(targetId || 'aiImageContainer');
-    if (!box) return;
-    const apiKey = syncGeminiKeyEverywhere(safeStorageGet('automaster_gemini_key', '') || (typeof state !== 'undefined' && state.geminiApiKey) || '');
-    if (!apiKey) {
-      box.classList.remove('hidden');
-      box.innerHTML =
-        '<div class="text-xs text-amber-700 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">' +
-        '<span>⚠️ Bạn chưa nhập <b>Gemini API Key</b>. Hãy bấm nút bên cạnh để dán khóa <code>AIzaSy...</code>.</span>' +
-        '<button onclick="openApiSettingsModal()" class="px-3 py-1 rounded-lg bg-brand text-white font-bold">🔑 Nhập API Key ngay</button>' +
-        '</div>';
+  window.requireAdminForCloudWrite = function (actionLabel) {
+    // Nếu chưa kết nối Cloud thì cho thao tác cục bộ bình thường
+    if (!cloudState.configured) return true;
+    // Nếu đã đăng nhập Admin thì cho phép toàn quyền
+    if (cloudState.user) return true;
+    // Nếu chưa đăng nhập Admin ở Cấp độ 2 -> mở hộp đăng nhập Admin
+    if (typeof closeModal === 'function') closeModal();
+    window.openAdminLoginModal();
+    if (typeof showToast === 'function') {
+      showToast('🔐 Vui lòng đăng nhập Admin để ' + (actionLabel || 'thay đổi dữ liệu Cloud') + '!');
+    }
+    return false;
+  };
+
+  window.handleCloudLogin = async function () {
+    const email = (document.getElementById('lockEmailInput').value || '').trim();
+    const password = document.getElementById('lockPassInput').value || '';
+    const errBox = document.getElementById('lockErrorMsg');
+    const btn = document.getElementById('lockSubmitBtn');
+
+    if (!supabaseClient) {
+      if (errBox) {
+        errBox.textContent = 'Chưa kết nối Supabase Cloud. Hãy kiểm tra URL và Key trong nút ☁️ Cloud.';
+        errBox.classList.remove('hidden');
+      }
       return;
     }
 
-    box.classList.remove('hidden');
-    box.innerHTML =
-      '<div class="flex items-center gap-3 text-xs sm:text-sm text-brand dark:text-sky-400 font-semibold py-2">' +
-      '<div class="w-5 h-5 border-2 border-brand-cyan border-t-transparent rounded-full animate-spin"></div>' +
-      '<span>Đang nhờ Gemini AI tạo ảnh kỹ thuật siêu chân thực cho "' + escHtml(topicVi) + '"...</span>' +
-      '</div>';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang xác thực Admin...'; }
+    if (errBox) errBox.classList.add('hidden');
 
-    const prompt = 'Ultra-photorealistic DSLR automotive studio & workshop engineering photograph of: ' + topicVi + '. Real machined aluminum, cast steel, copper wiring, rubber seals, natural studio reflections, razor sharp focus, 8k automotive technical photography indistinguishable from a real photograph, NO text, NO labels, NO watermarks.';
-    let base64Data = null;
-    let mime = 'image/png';
-    let lastErrorMsg = '';
-
-    // Thử lần lượt các model tạo ảnh chính thức của Google AI Studio
-    const geminiImageModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
-    for (let i = 0; i < geminiImageModels.length && !base64Data; i++) {
-      try {
-        const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + geminiImageModels[i] + ':generateContent?key=' + encodeURIComponent(apiKey);
-        const resp = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
-          })
-        });
-        const data = await resp.json();
-        if (!resp.ok) {
-          lastErrorMsg = (data && data.error && data.error.message) || ('HTTP ' + resp.status);
-          continue;
-        }
-        const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
-        const imgPart = parts ? parts.find(function (p) { return p.inlineData && p.inlineData.data; }) : null;
-        if (imgPart) {
-          base64Data = imgPart.inlineData.data;
-          mime = imgPart.inlineData.mimeType || 'image/png';
-        }
-      } catch (e) {
-        lastErrorMsg = e.message || String(e);
+    try {
+      const res = await supabaseClient.auth.signInWithPassword({ email: email, password: password });
+      if (res.error) throw res.error;
+      cloudState.user = res.data.user;
+      window.closeAdminLoginModal();
+      updateCloudHeaderBadge();
+      showToast('🛡️ Đăng nhập Admin thành công! Đã mở khóa quyền Thêm / Sửa / Xóa.');
+      await window.pullAllFromSupabaseCloud(true);
+    } catch (e) {
+      if (errBox) {
+        errBox.textContent = '❌ Đăng nhập thất bại: ' + (e.message || 'Sai Email hoặc Mật khẩu Admin.');
+        errBox.classList.remove('hidden');
       }
-    }
-
-    // Dự phòng 3: Imagen 3 trên Google AI Studio
-    if (!base64Data) {
-      try {
-        const imgUrl = 'https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=' + encodeURIComponent(apiKey);
-        const resp3 = await fetch(imgUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            instances: [{ prompt: prompt }],
-            parameters: { sampleCount: 1, aspectRatio: '16:9' }
-          })
-        });
-        const data3 = await resp3.json();
-        if (resp3.ok && data3 && data3.predictions && data3.predictions[0] && data3.predictions[0].bytesBase64Encoded) {
-          base64Data = data3.predictions[0].bytesBase64Encoded;
-          mime = data3.predictions[0].mimeType || 'image/png';
-        } else if (!resp3.ok && data3 && data3.error && data3.error.message) {
-          lastErrorMsg = data3.error.message;
-        }
-      } catch (e3) {
-        if (!lastErrorMsg) lastErrorMsg = e3.message || String(e3);
-      }
-    }
-
-    if (base64Data) {
-      if (typeof state !== 'undefined' && state) state.lastAiGeneratedBase64 = 'data:' + mime + ';base64,' + base64Data;
-      const safeSaveBtn = saveKey
-        ? '<button onclick="saveGeneratedAiImageAsPrimary(\'' + escHtml(saveKey) + '\')" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow">💾 Lưu làm ảnh chính</button>'
-        : '';
-      box.innerHTML =
-        '<div class="space-y-2.5">' +
-        '<div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand dark:text-sky-400">' +
-        '<span>✨ Ảnh kỹ thuật siêu chân thực tạo bởi Gemini AI</span>' +
-        '<div class="flex items-center gap-2">' +
-        safeSaveBtn +
-        '<button onclick="document.getElementById(\'' + escHtml(targetId || 'aiImageContainer') + '\').classList.add(\'hidden\')" class="text-slate-400 hover:text-slate-600 px-2">Ẩn</button>' +
-        '</div>' +
-        '</div>' +
-        '<img src="data:' + mime + ';base64,' + base64Data + '" alt="' + escHtml(topicVi) + '" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 shadow-md"/>' +
-        '<p class="text-xs text-slate-600 dark:text-slate-300"><b>Chú thích:</b> <i>' + escHtml(topicVi) + '</i> (Bấm <b>"💾 Lưu làm ảnh chính"</b> để gắn cố định & đồng bộ Cloud).</p>' +
-        '</div>';
-    } else {
-      const isQuotaOrBilling = /quota|billing|limit|not found|not supported|permission/i.test(lastErrorMsg);
-      box.innerHTML =
-        '<div class="space-y-2 text-xs text-amber-800 dark:text-amber-200">' +
-        '<div><b>⚠️ Không thể tạo ảnh AI lúc này</b> (Key đã nhận: <code>' + escHtml(apiKey.slice(0, 6)) + '••••</code>).</div>' +
-        '<div class="p-2 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-amber-300 dark:border-amber-700 font-mono text-[11px] text-red-700 dark:text-red-300 break-words">Chi tiết từ Google: ' + escHtml(lastErrorMsg || 'Không có dữ liệu ảnh trả về') + '</div>' +
-        (isQuotaOrBilling
-          ? '<div>💡 <b>Lưu ý của Google AI Studio:</b> Gói <i>Free Tier</i> thường giới hạn tạo ảnh (hoặc yêu cầu bật Billing trên Google Cloud). Tuy nhiên <b>Chẩn đoán AI (Mục 4)</b> và <b>✨ Thêm xe AI</b> vẫn chạy hoàn toàn miễn phí với Key này! Ngoài ra bạn có thể dùng nút <b>📷 Tải ảnh thực tế</b> để tải ảnh thật của xe lên Cloud.</div>'
-          : '<div>Hãy kiểm tra lại mã khóa <code>AIzaSy...</code> hoặc kết nối mạng rồi thử lại.</div>') +
-        '</div>';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '🔓 Đăng nhập Quản trị viên (Admin)'; }
     }
   };
 
@@ -8764,7 +8691,6 @@ window.addEventListener('load', initApp);
       const sess = await supabaseClient.auth.getSession();
       cloudState.user = (sess && sess.data && sess.data.session && sess.data.session.user) || null;
       updateCloudHeaderBadge();
-      // Cấp độ 2: Luôn tải dữ liệu mới nhất cho cả Khách và Admin mà không khóa màn hình
       await window.pullAllFromSupabaseCloud(true);
     } catch (e) {
       console.error('Supabase init error:', e);
@@ -8775,7 +8701,6 @@ window.addEventListener('load', initApp);
   window.pullAllFromSupabaseCloud = async function (silent) {
     if (!supabaseClient) return;
     try {
-      // 1. Tải danh sách xe tùy chỉnh
       const vRes = await supabaseClient.from('custom_vehicles').select('*');
       if (!vRes.error && Array.isArray(vRes.data) && vRes.data.length > 0) {
         const localSaved = safeParseJson(safeStorageGet('automaster_custom_vehicles', '[]'), []);
@@ -8792,7 +8717,6 @@ window.addEventListener('load', initApp);
         if (typeof renderVehicleSelectorOptions === 'function') renderVehicleSelectorOptions();
       }
 
-      // 2. Tải pan bệnh đặc trưng kèm xe mới
       const fRes = await supabaseClient.from('custom_faults').select('*');
       if (!fRes.error && Array.isArray(fRes.data) && fRes.data.length > 0) {
         const localFaults = safeParseJson(safeStorageGet('automaster_custom_faults', '[]'), []);
@@ -8809,7 +8733,6 @@ window.addEventListener('load', initApp);
         safeStorageSet('automaster_custom_faults', JSON.stringify(localFaults));
       }
 
-      // 3. Tải danh mục Tài liệu PDF / Ảnh / Video Mục 6
       const dRes = await supabaseClient.from('cloud_documents').select('*').order('created_at', { ascending: false });
       if (!dRes.error && Array.isArray(dRes.data)) {
         dRes.data.forEach(function (row) {
@@ -8838,7 +8761,6 @@ window.addEventListener('load', initApp);
           };
           const idx = TECHNICAL_DOCS.findIndex(function (x) { return x.id === row.id; });
           if (idx >= 0) {
-            // Ưu tiên giữ blobUrl cục bộ nếu máy này vừa tải lên, bổ sung storagePath
             TECHNICAL_DOCS[idx] = Object.assign({}, docItem, TECHNICAL_DOCS[idx].blobUrl ? { blobUrl: TECHNICAL_DOCS[idx].blobUrl } : {});
           } else {
             TECHNICAL_DOCS.unshift(docItem);
@@ -8846,7 +8768,6 @@ window.addEventListener('load', initApp);
         });
       }
 
-      // 4. Tải Ảnh thực tế / Video tùy chỉnh (Mục 0, 0B, 1)
       const mRes = await supabaseClient.from('cloud_media').select('*');
       if (!mRes.error && Array.isArray(mRes.data)) {
         mRes.data.forEach(function (row) {
@@ -8911,10 +8832,8 @@ window.addEventListener('load', initApp);
 
   /* =========================================================================
      5. MÓC NỐI (HOOK) TỰ ĐỘNG VÀO CÁC HÀM THÊM / SỬA / XÓA CỦA FILE GỐC
-        (Không làm thay đổi bất kỳ giao diện hay dữ liệu nào của bản gốc)
      ========================================================================= */
   function attachHooksToOriginalApp() {
-    // 5A. Hook thêm xe mới (AI / JSON / Thủ công)
     if (typeof window.commitNormalizedVehicle === 'function') {
       const origCommitVeh = window.commitNormalizedVehicle;
       window.commitNormalizedVehicle = async function (bundle) {
@@ -8939,7 +8858,6 @@ window.addEventListener('load', initApp);
       };
     }
 
-    // 5B. Hook xóa xe tùy chỉnh
     if (typeof window.deleteCustomVehicle === 'function') {
       const origDelVeh = window.deleteCustomVehicle;
       window.deleteCustomVehicle = async function (id) {
@@ -8955,7 +8873,6 @@ window.addEventListener('load', initApp);
       };
     }
 
-    // 5C. Hook thêm tài liệu Mục 6 (PDF / Ảnh / Video / Link)
     if (typeof window.submitAddDocForm === 'function') {
       const origSubmitDoc = window.submitAddDocForm;
       window.submitAddDocForm = async function () {
@@ -8999,7 +8916,6 @@ window.addEventListener('load', initApp);
       };
     }
 
-    // 5D. Hook xóa tài liệu Mục 6
     if (typeof window.deleteUserDoc === 'function') {
       const origDelDoc = window.deleteUserDoc;
       window.deleteUserDoc = async function (docId) {
@@ -9018,7 +8934,6 @@ window.addEventListener('load', initApp);
       };
     }
 
-    // 5E. Khóa mở các hộp thoại tải ảnh / tài liệu / video nếu khách chưa đăng nhập Admin
     const gatedModals = [
       ['openAddDocModal', 'tải tài liệu mới'],
       ['openUploadVehiclePhotoModal', 'đổi ảnh tổng quan xe'],
@@ -9041,7 +8956,6 @@ window.addEventListener('load', initApp);
       }
     });
 
-    // 5F. Hook trực tiếp idbPut & idbDelete cho kho 'media' để tự động đồng bộ MỌI ảnh/video lên Cloud
     if (typeof window.idbPut === 'function') {
       const origIdbPut = window.idbPut;
       window.idbPut = async function (storeName, val) {
@@ -9117,7 +9031,6 @@ window.addEventListener('load', initApp);
       'DROP POLICY IF EXISTS "auth_write_media" ON public.cloud_media;\n' +
       'CREATE POLICY "public_read_media" ON public.cloud_media FOR SELECT USING (true);\n' +
       'CREATE POLICY "auth_write_media" ON public.cloud_media FOR ALL USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);\n\n' +
-      '-- Kho Storage: Công khai xem ảnh/PDF, chỉ Admin đăng nhập mới tải lên hoặc xóa\n' +
       'UPDATE storage.buckets SET public = true WHERE id = \'automaster-files\';\n' +
       'DROP POLICY IF EXISTS "private_storage_all" ON storage.objects;\n' +
       'DROP POLICY IF EXISTS "allow_public_storage_select" ON storage.objects;\n' +
@@ -9218,7 +9131,7 @@ window.addEventListener('load', initApp);
   };
 
   /* =========================================================================
-     7. VÁ ĐỒNG BỘ GEMINI API KEY (TỰ CẮT DẤU CÁCH THỪA & ĐỒNG BỘ MỌI NÚT TẠO ẢNH)
+     7. VÁ ĐỒNG BỘ GEMINI API KEY & NÂNG CẤP MODEL TẠO ẢNH CHUẨN GOOGLE AI STUDIO
      ========================================================================= */
   function syncGeminiKeyEverywhere(rawKey) {
     const k = String(rawKey || '').trim();
@@ -9227,7 +9140,6 @@ window.addEventListener('load', initApp);
     return k;
   }
 
-  // Tự đồng bộ ngay khi tải trang
   syncGeminiKeyEverywhere(safeStorageGet('automaster_gemini_key', '') || (typeof state !== 'undefined' && state.geminiApiKey) || '');
 
   window.saveApiKey = function () {
@@ -9243,13 +9155,112 @@ window.addEventListener('load', initApp);
     showToast('Đã xóa Gemini API Key');
   };
 
-  if (typeof window.generateAIImage === 'function') {
-    const origGenAI = window.generateAIImage;
-    window.generateAIImage = function () {
-      syncGeminiKeyEverywhere(safeStorageGet('automaster_gemini_key', '') || (typeof state !== 'undefined' && state.geminiApiKey) || '');
-      return origGenAI.apply(this, arguments);
-    };
-  }
+  window.generateAIImage = async function (topicVi, targetId, saveKey) {
+    const box = document.getElementById(targetId || 'aiImageContainer');
+    if (!box) return;
+    const apiKey = syncGeminiKeyEverywhere(safeStorageGet('automaster_gemini_key', '') || (typeof state !== 'undefined' && state.geminiApiKey) || '');
+    if (!apiKey) {
+      box.classList.remove('hidden');
+      box.innerHTML =
+        '<div class="text-xs text-amber-700 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">' +
+        '<span>⚠️ Bạn chưa nhập <b>Gemini API Key</b>. Hãy bấm nút bên cạnh để dán khóa <code>AIzaSy...</code>.</span>' +
+        '<button onclick="openApiSettingsModal()" class="px-3 py-1 rounded-lg bg-brand text-white font-bold">🔑 Nhập API Key ngay</button>' +
+        '</div>';
+      return;
+    }
+
+    box.classList.remove('hidden');
+    box.innerHTML =
+      '<div class="flex items-center gap-3 text-xs sm:text-sm text-brand dark:text-sky-400 font-semibold py-2">' +
+      '<div class="w-5 h-5 border-2 border-brand-cyan border-t-transparent rounded-full animate-spin"></div>' +
+      '<span>Đang nhờ Gemini AI tạo ảnh kỹ thuật siêu chân thực cho "' + escHtml(topicVi) + '"...</span>' +
+      '</div>';
+
+    const prompt = 'Ultra-photorealistic DSLR automotive studio & workshop engineering photograph of: ' + topicVi + '. Real machined aluminum, cast steel, copper wiring, rubber seals, natural studio reflections, razor sharp focus, 8k automotive technical photography indistinguishable from a real photograph, NO text, NO labels, NO watermarks.';
+    let base64Data = null;
+    let mime = 'image/png';
+    let lastErrorMsg = '';
+
+    const geminiImageModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
+    for (let i = 0; i < geminiImageModels.length && !base64Data; i++) {
+      try {
+        const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + geminiImageModels[i] + ':generateContent?key=' + encodeURIComponent(apiKey);
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          lastErrorMsg = (data && data.error && data.error.message) || ('HTTP ' + resp.status);
+          continue;
+        }
+        const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+        const imgPart = parts ? parts.find(function (p) { return p.inlineData && p.inlineData.data; }) : null;
+        if (imgPart) {
+          base64Data = imgPart.inlineData.data;
+          mime = imgPart.inlineData.mimeType || 'image/png';
+        }
+      } catch (e) {
+        lastErrorMsg = e.message || String(e);
+      }
+    }
+
+    if (!base64Data) {
+      try {
+        const imgUrl = 'https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=' + encodeURIComponent(apiKey);
+        const resp3 = await fetch(imgUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            instances: [{ prompt: prompt }],
+            parameters: { sampleCount: 1, aspectRatio: '16:9' }
+          })
+        });
+        const data3 = await resp3.json();
+        if (resp3.ok && data3 && data3.predictions && data3.predictions[0] && data3.predictions[0].bytesBase64Encoded) {
+          base64Data = data3.predictions[0].bytesBase64Encoded;
+          mime = data3.predictions[0].mimeType || 'image/png';
+        } else if (!resp3.ok && data3 && data3.error && data3.error.message) {
+          lastErrorMsg = data3.error.message;
+        }
+      } catch (e3) {
+        if (!lastErrorMsg) lastErrorMsg = e3.message || String(e3);
+      }
+    }
+
+    if (base64Data) {
+      if (typeof state !== 'undefined' && state) state.lastAiGeneratedBase64 = 'data:' + mime + ';base64,' + base64Data;
+      const safeSaveBtn = saveKey
+        ? '<button onclick="saveGeneratedAiImageAsPrimary(\'' + escHtml(saveKey) + '\')" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow">💾 Lưu làm ảnh chính</button>'
+        : '';
+      box.innerHTML =
+        '<div class="space-y-2.5">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand dark:text-sky-400">' +
+        '<span>✨ Ảnh kỹ thuật siêu chân thực tạo bởi Gemini AI</span>' +
+        '<div class="flex items-center gap-2">' +
+        safeSaveBtn +
+        '<button onclick="document.getElementById(\'' + escHtml(targetId || 'aiImageContainer') + '\').classList.add(\'hidden\')" class="text-slate-400 hover:text-slate-600 px-2">Ẩn</button>' +
+        '</div>' +
+        '</div>' +
+        '<img src="data:' + mime + ';base64,' + base64Data + '" alt="' + escHtml(topicVi) + '" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 shadow-md"/>' +
+        '<p class="text-xs text-slate-600 dark:text-slate-300"><b>Chú thích:</b> <i>' + escHtml(topicVi) + '</i> (Bấm <b>"💾 Lưu làm ảnh chính"</b> để gắn cố định & đồng bộ Cloud).</p>' +
+        '</div>';
+    } else {
+      const isQuotaOrBilling = /quota|billing|limit|not found|not supported|permission/i.test(lastErrorMsg);
+      box.innerHTML =
+        '<div class="space-y-2 text-xs text-amber-800 dark:text-amber-200">' +
+        '<div><b>⚠️ Không thể tạo ảnh AI lúc này</b> (Key đã nhận: <code>' + escHtml(apiKey.slice(0, 6)) + '••••</code>).</div>' +
+        '<div class="p-2 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-amber-300 dark:border-amber-700 font-mono text-[11px] text-red-700 dark:text-red-300 break-words">Chi tiết từ Google: ' + escHtml(lastErrorMsg || 'Không có dữ liệu ảnh trả về') + '</div>' +
+        (isQuotaOrBilling
+          ? '<div>💡 <b>Lưu ý của Google AI Studio:</b> Gói <i>Free Tier</i> thường giới hạn tạo ảnh (hoặc yêu cầu bật Billing trên Google Cloud). Tuy nhiên <b>Chẩn đoán AI (Mục 4)</b> và <b>✨ Thêm xe AI</b> vẫn chạy hoàn toàn miễn phí với Key này! Ngoài ra bạn có thể dùng nút <b>📷 Tải ảnh thực tế</b> để tải ảnh thật của xe lên Cloud.</div>'
+          : '<div>Hãy kiểm tra lại mã khóa <code>AIzaSy...</code> hoặc kết nối mạng rồi thử lại.</div>') +
+        '</div>';
+    }
+  };
 
   /* =========================================================================
      8. KHỞI CHẠY TỰ ĐỘNG NGAY SAU KHI FILE GỐC ĐÃ NẠP XONG
