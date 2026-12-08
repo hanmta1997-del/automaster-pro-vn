@@ -8953,6 +8953,11 @@ window.addEventListener('load', initApp);
       }
     });
 
+    // Chuyển nút "Tải ảnh nội thất của bạn" sẵn có sang chế độ lưu ảnh Cabin riêng từng xe & đồng bộ Cloud
+    window.openUploadCabinPhotoModal = function () {
+      return window.openPerVehicleCabinPhotoModal();
+    };
+
     if (typeof window.idbPut === 'function') {
       const origIdbPut = window.idbPut;
       window.idbPut = async function (storeName, val) {
@@ -10253,10 +10258,11 @@ window.addEventListener('load', initApp);
     const cat = detectPowertrainCategory(v);
     const prof = buildVehicleTechProfile(v, cat);
     const bp = buildTechnicalCutawaySvg(subCode, prof);
+    const numIcons = ['①', '②', '③', '④', '⑤', '⑥'];
     const legendHtml = bp.legend.map(function (item) {
       return (
         '<div class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs">' +
-          '<div class="font-extrabold text-brand dark:text-sky-300">①②③④⑤⑥'.charAt(item.num - 1) + ' ' + escHtml(item.name) + '</div>' +
+          '<div class="font-extrabold text-brand dark:text-sky-300">' + (numIcons[item.num - 1] || item.num) + ' ' + escHtml(item.name) + '</div>' +
           '<div class="text-slate-600 dark:text-slate-300 mt-0.5">' + escHtml(item.desc) + '</div>' +
         '</div>'
       );
@@ -10517,87 +10523,325 @@ window.addEventListener('load', initApp);
     } catch (e) {}
   }
 
+  /* =========================================================================
+     8B. MỤC 0B (CABIN & KHOANG LÁI): CHỈ 1 KHUNG HÌNH DUY NHẤT + CHÚ THÍCH SỐ
+     ========================================================================= */
+  const CABIN_PHOTO_HOTSPOTS = [
+    { num: 1, x: 28, y: 54, label: 'Vô-lăng & Túi khí lái' },
+    { num: 2, x: 28, y: 36, label: 'Cụm đồng hồ / HUD' },
+    { num: 3, x: 18, y: 46, label: 'Cần đèn & Xi-nhan' },
+    { num: 4, x: 38, y: 46, label: 'Cần gạt mưa' },
+    { num: 5, x: 14, y: 66, label: 'Chỉnh gương / Đèn nền' },
+    { num: 6, x: 43, y: 50, label: 'Nút Khởi động Start/Stop' },
+    { num: 7, x: 54, y: 43, label: 'Màn hình giải trí & Điều hòa' },
+    { num: 8, x: 54, y: 74, label: 'Cần số / Núm chuyển số' },
+    { num: 9, x: 63, y: 76, label: 'Phanh tay điện tử EPB / Auto Hold' },
+    { num: 10, x: 29, y: 84, label: 'Bàn đạp Phanh & Chân ga' },
+    { num: 11, x: 8, y: 64, label: 'Cụm công tắc cửa & lên xuống kính' },
+    { num: 12, x: 54, y: 30, label: 'Đèn cảnh báo nguy hiểm Hazard' }
+  ];
+
+  window.triggerCabinCalloutFromPhoto = function (num) {
+    const root = document.getElementById('mainContent') || document.querySelector('main') || document.body;
+    // Ưu tiên gọi hàm chọn điểm nóng có sẵn của file gốc nếu tìm thấy trên nút/SVG
+    const origTargets = Array.from(root.querySelectorAll('svg [onclick], svg g, button')).filter(function (el) {
+      if (el.closest('#amCabinRealPhotoOverlay')) return false;
+      const oc = el.getAttribute('onclick') || '';
+      if (/cabin|hotspot|selectControl/i.test(oc)) {
+        return new RegExp('\\(' + num + '(,|\\))|' + '[\'"]' + num + '[\'"]').test(oc) || (el.textContent || '').trim() === String(num);
+      }
+      return false;
+    });
+    if (origTargets.length > 0) {
+      try {
+        origTargets[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      } catch (e) {}
+    } else {
+      const hs = CABIN_PHOTO_HOTSPOTS.find(function (h) { return h.num === num; });
+      if (hs && typeof showToast === 'function') {
+        showToast('📍 Chi tiết #' + hs.num + ': ' + hs.label);
+      }
+    }
+    // Đánh dấu nổi bật nút số đang chọn trên ảnh thực tế
+    document.querySelectorAll('.am-cabin-pin-btn').forEach(function (b) {
+      const active = Number(b.dataset.pinNum) === Number(num);
+      b.style.transform = active ? 'translate(-50%, -50%) scale(1.22)' : 'translate(-50%, -50%) scale(1)';
+      b.style.background = active ? '#f59e0b' : '#0284c7';
+    });
+  };
+
   function applyModule0BCabinEnhancement(v, cat, profile) {
     const root = document.getElementById('mainContent') || document.querySelector('main') || document.body;
     if (!root || !v) return;
 
-    const headText = (root.textContent || '').slice(0, 600);
+    const headText = (root.textContent || '').slice(0, 700);
     const isModule0B =
       (typeof state !== 'undefined' && state && (state.activeModule === 'cabin' || state.currentModule === '0B' || state.module === '0B')) ||
-      (/MỤC\s*0B|KHOANG LÁI|TÁP-LÔ/i.test(headText) && !/CỤM\s*1\b/i.test(headText) && !/MỤC\s*0\s*•\s*HÌNH ẢNH TỔNG QUAN/i.test(headText));
+      (/MỤC\s*0B|CABIN|KHOANG LÁI|TÁP-LÔ/i.test(headText) && !/CỤM\s*1\b/i.test(headText) && !/MỤC\s*0\s*•\s*HÌNH ẢNH TỔNG QUAN/i.test(headText));
     if (!isModule0B) return;
 
-    const customUrl = getSavedCabinPhotoUrl(v);
-    const key = getCabinMediaKey(v);
-    const sig = v.id + '|' + cat + '|' + (customUrl ? customUrl.slice(0, 60) : 'svg');
+    // Xóa sạch khung trùng lặp cũ nếu còn sót
+    const oldDup = document.getElementById('amCabinPhotoWrap');
+    if (oldDup) oldDup.remove();
 
-    // Tìm ảnh cabin gốc trong Mục 0B (nếu có)
-    const cabinImg = Array.from(root.querySelectorAll('img')).find(function (img) {
-      return !img.closest('#amCabinPhotoWrap') && !img.closest('#amCabinAiImgBox');
+    // Tìm DUY NHẤT khung hiển thị khoang lái gốc (chứa <svg> sơ đồ cabin hoặc <img> cabin)
+    const cabinSvg = Array.from(root.querySelectorAll('svg')).find(function (svg) {
+      if (svg.closest('#amCabinRealPhotoOverlay') || svg.closest('#amTechCutawayCard')) return false;
+      const t = (svg.textContent || '').toLowerCase();
+      return /phanh|ga|cốp phụ|túi khí|vô-lăng|p-r-n-d|cabin/.test(t) || svg.querySelectorAll('circle').length >= 6;
+    });
+    const cabinOrigImg = Array.from(root.querySelectorAll('img')).find(function (img) {
+      return !img.closest('#amCabinRealPhotoOverlay') && !img.closest('#amCabinAiImgBox');
     });
 
-    const anchorNode = cabinImg ? (cabinImg.closest('.relative, .rounded-2xl, .rounded-3xl') || cabinImg.parentElement) : (root.querySelector('h1, h2') || root.firstElementChild);
-    if (!anchorNode || !anchorNode.parentNode) return;
+    const visualTarget = cabinSvg || cabinOrigImg;
+    if (!visualTarget) return;
+    const visualContainer = visualTarget.closest('.relative, .rounded-2xl, .rounded-3xl') || visualTarget.parentElement;
+    if (!visualContainer) return;
 
-    // Nếu có ảnh gốc chung giữa các xe: thay bằng ảnh riêng của xe (hoặc ẩn để hiện sơ đồ riêng từng xe)
-    if (cabinImg) {
-      if (!cabinImg.dataset.amOrigSrc) cabinImg.dataset.amOrigSrc = cabinImg.getAttribute('src') || '';
-      if (customUrl) {
-        if (cabinImg.src !== customUrl) cabinImg.src = customUrl;
-        cabinImg.style.display = '';
-      } else {
-        cabinImg.style.display = 'none';
+    const customUrl = getSavedCabinPhotoUrl(v);
+    const sig = v.id + '|' + cat + '|' + (customUrl ? customUrl.slice(0, 60) : 'default_single');
+
+    // 1. Gắn 1 thanh tiêu đề siêu gọn ngay phía trên khung Cabin gốc (KHÔNG nhân đôi sơ đồ hay nút bấm)
+    let banner = document.getElementById('amCabinVehicleBanner');
+    const bannerSig = v.id + '|' + cat + '|' + (customUrl ? 'real' : 'svg');
+    if (!banner || banner.getAttribute('data-banner-sig') !== bannerSig || !root.contains(banner)) {
+      if (banner) banner.remove();
+      banner = document.createElement('div');
+      banner.id = 'amCabinVehicleBanner';
+      banner.setAttribute('data-banner-sig', bannerSig);
+      banner.className = 'mb-2.5 px-3 py-2 rounded-xl bg-sky-50 dark:bg-slate-800/80 border border-sky-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs';
+      banner.innerHTML =
+        '<div class="font-bold text-slate-700 dark:text-slate-200">' +
+          (customUrl
+            ? '📷 Ảnh Cabin thực tế riêng của <span class="text-brand dark:text-sky-300">' + escHtml(v.shortName) + '</span> <span class="text-[11px] font-normal text-slate-500">(chạm các số ①–⑫ để xem chú thích)</span>'
+            : '🎛️ Khoang lái <span class="text-brand dark:text-sky-300">' + escHtml(v.shortName) + '</span> (' + escHtml(cat) + ') — Bấm nút <b>"📷 Tải ảnh nội thất của bạn"</b> bên dưới để gắn ảnh chụp thật riêng cho xe này') +
+        '</div>' +
+        (customUrl
+          ? '<div class="flex items-center gap-1.5">' +
+              '<button type="button" onclick="var p=document.getElementById(\'amCabinPinsLayer\'); if(p){p.classList.toggle(\'hidden\');}" class="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[11px]">👁️ Ẩn/Hiện số</button>' +
+              '<button type="button" onclick="resetPerVehicleCabinPhoto()" class="px-2.5 py-1 rounded-lg bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-bold text-[11px]">🔄 Về sơ đồ gốc</button>' +
+            '</div>'
+          : '');
+      if (visualContainer.parentNode) {
+        visualContainer.parentNode.insertBefore(banner, visualContainer);
       }
     }
 
-    let wrap = document.getElementById('amCabinPhotoWrap');
-    if (wrap && wrap.getAttribute('data-cabin-sig') === sig && root.contains(wrap)) return;
-    if (wrap) wrap.remove();
+    // 2. Chỉ hiển thị ĐÚNG 1 hình ảnh duy nhất: Ảnh thực tế kèm chú thích số (nếu đã tải lên) HOẶC sơ đồ tương tác gốc
+    let overlay = document.getElementById('amCabinRealPhotoOverlay');
+    if (customUrl) {
+      if (cabinSvg) cabinSvg.style.display = 'none';
+      if (cabinOrigImg) cabinOrigImg.style.display = 'none';
 
-    wrap = document.createElement('div');
-    wrap.id = 'amCabinPhotoWrap';
-    wrap.setAttribute('data-cabin-sig', sig);
-    wrap.className = 'my-3 space-y-2.5';
+      if (!overlay || overlay.getAttribute('data-cabin-sig') !== sig || !visualContainer.contains(overlay)) {
+        if (overlay) overlay.remove();
+        overlay = document.createElement('div');
+        overlay.id = 'amCabinRealPhotoOverlay';
+        overlay.setAttribute('data-cabin-sig', sig);
+        overlay.className = 'relative w-full rounded-2xl overflow-hidden bg-slate-950';
 
-    let previewHtml = '';
-    if (customUrl && !cabinImg) {
-      previewHtml =
-        '<div class="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-md">' +
-          '<img src="' + escHtml(customUrl) + '" alt="Cabin ' + escHtml(v.name) + '" class="w-full max-h-[420px] object-cover"/>' +
-          '<div class="absolute bottom-2 left-2 px-3 py-1 rounded-full bg-slate-900/80 text-white text-[11px] font-bold">📷 Ảnh khoang lái thực tế: ' + escHtml(v.shortName) + '</div>' +
-        '</div>';
-    } else if (!customUrl) {
-      previewHtml =
-        '<div class="rounded-2xl overflow-hidden border border-sky-400/50 shadow-md">' +
-          buildVehicleCabinSvg(v, cat, profile) +
-        '</div>';
-    }
+        const pinsHtml = CABIN_PHOTO_HOTSPOTS.map(function (hs) {
+          return (
+            '<button type="button" data-pin-num="' + hs.num + '" title="' + escHtml(hs.num + '. ' + hs.label) + '" ' +
+              'onclick="triggerCabinCalloutFromPhoto(' + hs.num + ')" ' +
+              'class="am-cabin-pin-btn absolute w-7 h-7 rounded-full text-white text-xs font-extrabold border-2 border-white shadow-lg transition flex items-center justify-center cursor-pointer" ' +
+              'style="left:' + hs.x + '%;top:' + hs.y + '%;transform:translate(-50%,-50%);background:#0284c7;">' +
+              hs.num +
+            '</button>'
+          );
+        }).join('');
 
-    wrap.innerHTML =
-      previewHtml +
-      '<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-sky-50/90 dark:bg-slate-800/80 border border-sky-200 dark:border-slate-700 text-xs">' +
-        '<div class="font-bold text-slate-700 dark:text-slate-200">' +
-          (customUrl
-            ? '✅ Đang hiển thị ảnh Cabin thực tế riêng của <span class="text-brand dark:text-sky-300">' + escHtml(v.shortName) + '</span>'
-            : '🎛️ Khoang lái mô phỏng riêng cho <span class="text-brand dark:text-sky-300">' + escHtml(v.shortName) + '</span> — Bạn có thể tải ảnh chụp thực tế để thay thế:') +
-        '</div>' +
-        '<div class="flex flex-wrap items-center gap-2">' +
-          '<button type="button" onclick="openPerVehicleCabinPhotoModal()" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-brand to-brand-cyan text-white font-extrabold shadow">📷 Tải / Thay ảnh Cabin xe này</button>' +
-          '<button type="button" onclick="generateAIImage(\'Interior dashboard cockpit view of ' + escHtml(v.name).replace(/'/g, '') + '\', \'amCabinAiImgBox\', \'' + escHtml(key) + '\')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow">✨ Tạo ảnh Cabin AI</button>' +
-          (customUrl ? '<button type="button" onclick="resetPerVehicleCabinPhoto()" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold">🔄 Khôi phục</button>' : '') +
-        '</div>' +
-      '</div>' +
-      '<div id="amCabinAiImgBox" class="hidden p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700"></div>';
-
-    if (cabinImg) {
-      anchorNode.parentNode.insertBefore(wrap, anchorNode.nextSibling);
+        overlay.innerHTML =
+          '<img src="' + escHtml(customUrl) + '" alt="Cabin thực tế ' + escHtml(v.name) + '" class="w-full max-h-[430px] object-cover block"/>' +
+          '<div id="amCabinPinsLayer" class="absolute inset-0">' + pinsHtml + '</div>' +
+          '<div class="absolute bottom-2 left-2 right-2 flex flex-wrap items-center justify-between gap-1 pointer-events-none">' +
+            '<span class="px-2.5 py-1 rounded-full bg-slate-950/80 text-white text-[11px] font-bold backdrop-blur-sm">📷 ' + escHtml(v.name) + ' • Chú thích chi tiết ①–⑫</span>' +
+          '</div>';
+        visualContainer.appendChild(overlay);
+      }
     } else {
-      anchorNode.parentNode.insertBefore(wrap, anchorNode.nextSibling);
+      if (overlay) overlay.remove();
+      if (cabinSvg) cabinSvg.style.display = '';
+      if (cabinOrigImg) cabinOrigImg.style.display = '';
     }
   }
 
   /* =========================================================================
-     8C. LỌC TRIỆT ĐỂ PAN BỆNH BỊ LẪN CỦA XE KHÁC (MỤC 3 & MỤC 4)
+     8C. MỤC 1 (CẤU TẠO & NGUYÊN LÝ): LỌC HỆ THỐNG THEO LOẠI XE (EV/DIESEL/ICE)
+     ========================================================================= */
+  function applyModule1SubsystemDomFilter(v, cat, profile) {
+    const root = document.getElementById('mainContent') || document.querySelector('main') || document.body;
+    if (!root || !v) return;
+
+    // Tìm toàn bộ nút hệ thống con dạng "1.1. ...", "1.8. ...", "2.1. ..."
+    const subBtns = Array.from(root.querySelectorAll('button')).filter(function (btn) {
+      if (btn.closest('#amTechCutawayCard, #amVehicleSubTechBox, #amCabinRealPhotoOverlay')) return false;
+      const orig = btn.dataset.amOrigTitle || (btn.textContent || '').trim();
+      return /^\d+\.\d+\.\s/.test(orig);
+    });
+    if (subBtns.length === 0) return;
+
+    // Chuẩn hóa nhẹ nhãn Cụm 6 khi đang xem xe Xăng/Dầu để không ghi "Quản lý Nhiệt EV"
+    Array.from(root.querySelectorAll('button')).forEach(function (b) {
+      if (/CỤM\s*6/i.test(b.textContent || '')) {
+        const textNodes = Array.from(b.querySelectorAll('*')).filter(function (el) {
+          return el.children.length === 0 && /Quản lý Nhiệt EV/i.test(el.textContent || '');
+        });
+        textNodes.forEach(function (tn) {
+          if (!tn.dataset.amOrigLabel) tn.dataset.amOrigLabel = tn.textContent;
+          tn.textContent = (cat === 'EV' || cat === 'HYBRID')
+            ? tn.dataset.amOrigLabel
+            : tn.dataset.amOrigLabel.replace(/\s*&\s*Quản lý Nhiệt EV/i, ' & Quản lý Nhiệt');
+        });
+      }
+    });
+
+    const visibleBtns = [];
+    let hiddenCount = 0;
+    let activeVisibleBtn = null;
+    let activeBtnWasHidden = false;
+
+    subBtns.forEach(function (btn) {
+      if (!btn.dataset.amOrigTitle) {
+        btn.dataset.amOrigTitle = (btn.textContent || '').trim();
+      }
+      const origTitle = btn.dataset.amOrigTitle;
+      const codeMatch = origTitle.match(/^(\d+\.\d+)\./);
+      const code = codeMatch ? codeMatch[1] : '';
+      const allowed = isSubsystemAllowedForCategory(origTitle, cat);
+
+      btn.style.display = allowed ? '' : 'none';
+
+      if (allowed) {
+        // Chuẩn hóa đề mục về tên kỹ thuật chung (bỏ chữ VVT-i, D-4S, Turbocharger, CRDi cố định trên nút)
+        const gen = GENERIC_SUBSYSTEM_TITLES[code];
+        if (gen && btn.textContent.trim() !== gen.vi) {
+          btn.textContent = gen.vi;
+        }
+        visibleBtns.push(btn);
+        if (isSubsystemButtonActive(btn)) activeVisibleBtn = btn;
+      } else {
+        hiddenCount++;
+        if (isSubsystemButtonActive(btn)) activeBtnWasHidden = true;
+      }
+    });
+
+    // Phòng trường hợp Cụm 2 trên EV bị ẩn hết nút: giữ lại nút bán trục/vi sai hoặc nút cuối để không trống màn hình
+    if (visibleBtns.length === 0 && subBtns.length > 0) {
+      const fallbackBtn = subBtns.find(function (b) {
+        return /vi sai|bán trục|cầu|truyền lực|dẫn động/i.test(b.dataset.amOrigTitle || '');
+      }) || subBtns[subBtns.length - 1];
+      fallbackBtn.style.display = '';
+      visibleBtns.push(fallbackBtn);
+      hiddenCount = Math.max(0, hiddenCount - 1);
+      if (isSubsystemButtonActive(fallbackBtn)) {
+        activeVisibleBtn = fallbackBtn;
+        activeBtnWasHidden = false;
+      }
+    }
+
+    // Gắn thông báo gọn cho biết đã tự ẩn hệ thống không có trên loại xe hiện tại
+    const btnGroupContainer = subBtns[0].parentElement;
+    if (btnGroupContainer && btnGroupContainer.parentNode) {
+      const catLabel = cat === 'EV'
+        ? '⚡ Xe Thuần Điện (EV)'
+        : (cat === 'DIESEL' ? '⛽ Xe Động cơ Dầu (Diesel)' : (cat === 'HYBRID' ? '🔋 Xe Hybrid (HEV/PHEV)' : '⛽ Xe Động cơ Xăng (ICE)'));
+      const noticeSig = v.id + '|' + cat + '|' + hiddenCount;
+      let notice = document.getElementById('amVehicleFilterNotice');
+      if (hiddenCount > 0) {
+        const html =
+          '<b>' + catLabel + ' — ' + escHtml(v.shortName) + ':</b> Đã tự động ẩn <b>' + hiddenCount + '</b> hệ thống không tồn tại trên dòng xe này & tùy biến công nghệ thực tế (' + escHtml(cat === 'EV' ? 'Pin HV – Biến tần – Mô-tơ điện' : (cat === 'DIESEL' ? profile.dieselTechName : (profile.valveShortTag + ' • ' + profile.fuelShortTag + ' • ' + profile.intakeShortTag))) + ').';
+        if (!notice || notice.getAttribute('data-notice-sig') !== noticeSig || !btnGroupContainer.parentNode.contains(notice)) {
+          if (notice) notice.remove();
+          notice = document.createElement('div');
+          notice.id = 'amVehicleFilterNotice';
+          notice.setAttribute('data-notice-sig', noticeSig);
+          notice.className = 'mb-2.5 px-3 py-2 rounded-xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-200 text-xs';
+          notice.innerHTML = html;
+          btnGroupContainer.parentNode.insertBefore(notice, btnGroupContainer);
+        }
+      } else if (notice) {
+        notice.remove();
+      }
+    }
+
+    // Nếu hệ thống đang mở bị ẩn (VD vừa chuyển sang VinFast EV khi đang đứng ở 1.6 Đánh lửa) -> tự chuyển sang nút hợp lệ đầu tiên (1.8)
+    if (activeBtnWasHidden && visibleBtns.length > 0) {
+      const targetBtn = visibleBtns[0];
+      const swToken = 'sub|' + v.id + '|' + cat + '|' + (targetBtn.dataset.amOrigTitle || '').slice(0, 12);
+      if (lastAutoSwitchToken !== swToken) {
+        lastAutoSwitchToken = swToken;
+        setTimeout(function () { targetBtn.click(); }, 15);
+      }
+      return;
+    }
+
+    // Nếu hệ thống đang xem hợp lệ -> cập nhật đề mục chung, khung công nghệ riêng và Bản vẽ Cắt Kỹ thuật CAD
+    const targetActive = activeVisibleBtn || visibleBtns[0];
+    if (targetActive) {
+      upsertActiveSubsystemTechBox(targetActive, profile, root);
+    }
+  }
+
+  /* =========================================================================
+     8D. MỤC 2 (BẢO DƯỠNG & CHỈ TIÊU): LỌC BỎ HẠNG MỤC KHÔNG TỒN TẠI THEO LOẠI XE
+     ========================================================================= */
+  function applyModule2MaintenanceFilter(v, cat) {
+    const root = document.getElementById('mainContent') || document.querySelector('main') || document.body;
+    if (!root || !v) return;
+
+    const headText = (root.textContent || '').slice(0, 700);
+    const isModule2 =
+      (typeof state !== 'undefined' && state && (state.activeModule === 'maintenance' || state.currentModule === '2' || state.module === '2')) ||
+      (/MỤC\s*2|LỊCH BẢO DƯỠNG|CHẤT LỎNG|LỰC SIẾT/i.test(headText) && !/CỤM\s*1\b/i.test(headText));
+    if (!isModule2) return;
+
+    const rows = Array.from(root.querySelectorAll('tbody tr'));
+    if (rows.length === 0) return;
+
+    let hiddenRows = 0;
+    rows.forEach(function (tr) {
+      const low = (tr.textContent || '').toLowerCase();
+      let hide = false;
+      if (cat === 'EV') {
+        if (/dầu động cơ|nhớt máy|lọc nhớt|bugi|bô-bin|lọc xăng|lọc nhiên liệu|lọc gió động cơ|xích cam|đai cam|dây curoa|bướm ga|kim phun|cổ hút|bắn trấu|xúc tác|khí thải|co\s*≤|hc\s*≤|áp suất nén xi-lanh|khe hở xupap|nắp quy-lát|ốc xả nhớt|diesel|\bdpf\b|\begr\b|adblue/.test(low)) {
+          hide = true;
+        }
+      } else if (cat === 'DIESEL') {
+        if (/bugi đánh lửa|bô-bin|lọc xăng|phun xăng|\bgdi\b|d-4s|pin hv|pin cao áp|điện môi thấp|sạc nhanh dc|biến tần inverter/.test(low)) {
+          hide = true;
+        }
+      } else if (cat === 'ICE') {
+        if (/lọc dầu diesel|tách nước|\bdpf\b|adblue|bugi sấy|pin hv|pin cao áp|điện môi thấp|sạc nhanh dc|biến tần inverter/.test(low)) {
+          hide = true;
+        }
+      }
+      tr.style.display = hide ? 'none' : '';
+      if (hide) hiddenRows++;
+    });
+
+    const firstTable = root.querySelector('table');
+    let maintNotice = document.getElementById('amMaintFilterNotice');
+    if (hiddenRows > 0 && firstTable && firstTable.parentNode) {
+      const msg = '🔧 <b>Bảo dưỡng theo ' + escHtml(v.shortName) + ' (' + escHtml(cat) + '):</b> Đã tự động ẩn <b>' + hiddenRows + '</b> hạng mục không có trên loại truyền động này.';
+      if (!maintNotice) {
+        maintNotice = document.createElement('div');
+        maintNotice.id = 'amMaintFilterNotice';
+        maintNotice.className = 'mb-2.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs';
+        maintNotice.innerHTML = msg;
+        firstTable.parentNode.insertBefore(maintNotice, firstTable);
+      } else if (maintNotice.innerHTML !== msg) {
+        maintNotice.innerHTML = msg;
+      }
+    } else if (maintNotice) {
+      maintNotice.remove();
+    }
+  }
+
+  /* =========================================================================
+     8E. KHO PAN BỆNH THƯỜNG GẶP MỞ RỘNG (EV • XĂNG • DẦU • KHUNG GẦM/PHANH/LÁI)
+         + LỌC TRIỆT ĐỂ KHÔNG LẪN LỖI XE KHÁC (MỤC 3 & MỤC 4)
      ========================================================================= */
   const CROSS_BRAND_GROUPS = [
     { key: 'toyota', terms: ['toyota', 'camry', 'fortuner', 'vios', 'corolla', 'innova', 'hilux', 'vvt-ie', 'd-4s'] },
@@ -10610,77 +10854,586 @@ window.addEventListener('load', initApp);
     { key: 'vinfast', terms: ['vinfast', 'vf 3', 'vf3', 'vf 5', 'vf5', 'vf 6', 'vf6', 'vf 7', 'vf7', 'vf 8', 'vf8', 'vf 9', 'vf9', 'vf e34'] }
   ];
 
-  // Đảm bảo xe điện (như VinFast VF 8/VF 9) luôn có bộ pan bệnh đặc trưng BEV trong Mục 3 & 4
-  let evFaultsSeeded = false;
-  function seedEvDefaultFaultsIfNeeded() {
-    if (evFaultsSeeded || typeof COMMON_FAULTS === 'undefined' || !Array.isArray(COMMON_FAULTS)) return;
-    evFaultsSeeded = true;
-    const evDefaults = [
-      {
-        id: 'ev_std_p0aa6',
-        dtc: 'P0AA6',
-        system: 'Hệ thống HV/Pin',
-        powertrain: 'EV',
-        severity: 'HIGH',
-        title: 'Lỗi suy giảm điện trở cách điện Hệ thống Pin Cao Áp (HV Isolation Fault)',
-        symptoms: 'Xe báo cảnh báo đỏ "Kiểm tra hệ thống điện / High Voltage System Fault", ngắt chế độ lái Ready hoặc không cho phép sạc nhanh DC.',
-        liveData: 'HV Isolation Resistance < 500 Ω/V (Chuẩn > 1.000 kΩ), điện áp rò vỏ HV+ hoặc HV- lệch bất thường.',
-        rootCause: 'Ẩm/nước xâm nhập giắc cáp cam cao áp dưới gầm, hỏng rò điện lốc điều hòa điện áp cao (HV Compressor) hoặc cụm sưởi PTC.',
-        safety: 'Bắt buộc đeo găng tay cách điện Class 0 (1.000V), rút cầu chì ngắt dịch vụ MSD và chờ tụ xả xuống < 60V DC.',
-        sst: 'Đồng hồ đo điện trở cách điện Megohmmeter (500V/1000V), máy chẩn đoán đọc dữ liệu BMS.',
-        steps: [
-          'Đọc dữ liệu điện trở cách điện tức thời trong hộp BMS và xác định nhánh lỗi (Pin HV, Inverter, Lốc AC hay Sưởi PTC).',
-          'Ngắt cầu chì dịch vụ MSD, kiểm tra trực quan toàn bộ giắc nối cáp màu cam gầm xe xem có nước hoặc oxy hóa không.',
-          'Cô lập từng phụ tải cao áp (lốc lạnh điện, bộ sưởi PTC, bộ sạc OBC) rồi đo cách điện bằng Megohmmeter.',
-          'Khắc phục/thay thế chi tiết rò cách điện, lắp lại MSD và xóa mã lỗi trong BMS.'
-        ],
-        reset: 'Xóa mã lỗi lịch sử trong BMS & VCU, bật khóa Ready kiểm tra lại điện trở cách điện > 10 MΩ.'
-      },
-      {
-        id: 'ev_std_p0a80',
-        dtc: 'P0A80',
-        system: 'Hệ thống HV/Pin',
-        powertrain: 'EV',
-        severity: 'HIGH',
-        title: 'Mất cân bằng điện áp Cell Pin Cao Áp hoặc suy giảm dung lượng (SOC tụt nhanh)',
-        symptoms: 'Quãng đường di chuyển giảm đột ngột, phần trăm pin (SOC) nhảy bậc hoặc giới hạn công suất (chế độ Rùa / Turtle Mode).',
-        liveData: 'Chênh lệch điện áp Cell Max – Cell Min > 80 mV khi tải nặng, nhiệt độ một mô-đun pin tăng cao hơn các mô-đun còn lại.',
-        rootCause: 'Lão hóa cục bộ 1 mô-đun cell pin, lỗi cảm biến nhiệt độ bên trong pack pin hoặc xe lâu ngày chưa sạc đầy AC 100% để BMS cân bằng cell.',
-        safety: 'Nếu nhiệt độ cell pin > 60°C cần đỗ xe nơi thông thoáng, tránh sạc ngay lập tức.',
-        sst: 'Máy chẩn đoán đọc điện áp từng cell BMS, bộ sạc cân bằng mô-đun pin chuyên dụng.',
-        steps: [
-          'Quét toàn bộ điện áp từng cell (Cell 1 → Cell N) và nhiệt độ các cảm biến trong pack pin HV.',
-          'Thực hiện chu trình sạc chậm AC tới 100% và duy trì cắm sạc thêm 2 giờ để BMS tự động cân bằng cell (Cell Balancing).',
-          'Kiểm tra bơm tuần hoàn và mức dung dịch làm mát pin HV (Coolant điện môi thấp).',
-          'Nếu độ lệch điện áp cell vẫn > 100 mV sau cân bằng, hạ pack pin thay thế mô-đun lỗi.'
-        ],
-        reset: 'Chạy quy trình BMS Cell Calibration & cập nhật phần mềm quản lý pin mới nhất.'
-      },
-      {
-        id: 'ev_std_u0111',
-        dtc: 'U0111',
-        system: 'Điện/ECU',
-        powertrain: 'EV',
-        severity: 'MEDIUM',
-        title: 'Sụt áp Ắc-quy phụ 12V gây lỗi hàng loạt đèn cảnh báo & không khởi động được hệ HV',
-        symptoms: 'Màn hình báo hàng loạt lỗi ảo (ADAS, phanh, BMS), xe không đóng được rơ-le chính (Main Contactor) để sang trạng thái Ready.',
-        liveData: 'Điện áp ắc-quy phụ 12V < 11,6V, dòng sạc từ bộ chuyển đổi DC-DC không ổn định hoặc lỗi giao tiếp CAN tới BMS.',
-        rootCause: 'Ắc-quy phụ 12V bị yếu/chai do xe đậu lâu không sạc hoặc tải tiêu thụ ngầm (cập nhật OTA, camera hành trình) làm sụt áp sâu.',
-        safety: 'Không kích bình 12V sai cực vì có thể gây hỏng bộ chuyển đổi DC-DC và hộp VCU.',
-        sst: 'Máy kiểm tra ắc-quy 12V, đồng hồ đo điện áp DC, máy chẩn đoán xóa lỗi mạng CAN.',
-        steps: [
-          'Đo điện áp nghỉ và dòng khởi động CCA của bình ắc-quy phụ 12V.',
-          'Kiểm tra điện áp đầu ra của bộ chuyển đổi DC-DC khi xe ở trạng thái Ready (chuẩn 13,8V – 14,4V).',
-          'Sạc đầy hoặc thay mới bình 12V đúng chuẩn AGM/EFB của hãng xe điện.',
-          'Ngắt cọc âm 12V trong 5 phút (Hard Reset VCU) rồi lắp lại và quét xóa toàn bộ mã lỗi mất giao tiếp chữ U.'
-        ],
-        reset: 'Khóa xe ngủ sâu (Sleep Mode) 15 phút để các ECU đồng bộ lại trạng thái SOC bình 12V.'
-      }
-    ];
-    evDefaults.forEach(function (ef) {
-      if (!COMMON_FAULTS.some(function (x) { return x.dtc === ef.dtc; })) {
-        COMMON_FAULTS.push(ef);
-      }
+  const COMPREHENSIVE_COMMON_FAULTS = [
+    /* --- NHÓM DÙNG CHUNG CHO MỌI XE (PHANH • LÁI • TREO • LỐP • ĐIỀU HÒA • ADAS) --- */
+    {
+      id: 'cmn_abs_c0035',
+      dtc: 'C0035',
+      system: 'Hệ thống Phanh',
+      powertrain: 'COMMON',
+      severity: 'HIGH',
+      title: 'Báo đèn ABS, Cân bằng điện tử ESC/VSC sáng đồng thời do lỗi cảm biến tốc độ bánh xe',
+      symptoms: 'Đèn vàng ABS, ESC/Traction Control và đôi khi cả phanh tay sáng cùng lúc; phanh gấp bị trượt lết bánh, mất hỗ trợ khởi hành ngang dốc.',
+      liveData: 'Tốc độ 1 bánh xe đọc về 0 km/h hoặc nhảy vọt bất thường so với 3 bánh còn lại khi chạy đều 30 km/h.',
+      rootCause: 'Đứt ngầm dây cảm biến ABS gần hốc bánh (chuột cắn hoặc gãy gập theo hành trình phuộc), đầu từ bám mạt sắt dày hoặc hỏng vòng từ bi moay-ơ.',
+      safety: 'Hệ thống phanh thủy lực vẫn ăn nhưng mất chống bó cứng ABS; cần chạy chậm khi trời mưa đường trơn.',
+      sst: 'Máy chẩn đoán đọc Live Data 4 bánh, đồng hồ vạn năng đo điện trở/tín hiệu cảm biến.',
+      steps: [
+        'Đọc mã lỗi chính xác trong hộp ABS/ESC để khoanh vùng đúng bánh trước/sau, trái/phải.',
+        'Chạy thử đọc thông số Wheel Speed Sensor cả 4 bánh trên máy chẩn đoán.',
+        'Kiểm tra dây dẫn, giắc cắm cảm biến trong hốc bánh và vệ sinh mạt sắt bám trên đầu cảm biến/vành từ.',
+        'Thay cảm biến ABS mới đúng mã hãng hoặc thay cụm bi moay-ơ nếu vành từ tích hợp bị vỡ.'
+      ],
+      reset: 'Xóa mã lỗi trong hộp ABS/ESC và chạy thử trên 20 km/h để đèn tự tắt.'
+    },
+    {
+      id: 'cmn_eps_c1515',
+      dtc: 'C1515',
+      system: 'Hệ thống Lái',
+      powertrain: 'COMMON',
+      severity: 'HIGH',
+      title: 'Vô-lăng nặng bất thường, lệch tâm lái hoặc báo lỗi Trợ lực lái điện EPS / Cảm biến góc lái SAS',
+      symptoms: 'Đèn hình vô-lăng màu vàng hoặc đỏ bật sáng, đánh lái rất nặng, xe bị nhao lái hoặc không tự trả lái về tâm.',
+      liveData: 'Steering Angle Sensor lệch > ±5° khi bánh xe đi thẳng; cảm biến mô-men lái (Torque Sensor) lệch giá trị 0.',
+      rootCause: 'Chưa hiệu chuẩn lại điểm 0 cảm biến góc lái sau khi tháo ắc-quy/chỉnh thước lái, sụt áp nguồn 12V cấp mô-tơ EPS hoặc mòn khớp trục lái trung gian.',
+      safety: 'Giảm tốc độ ngay và đỗ xe an toàn nếu mất trợ lực lái đột ngột ở tốc độ cao.',
+      sst: 'Máy chẩn đoán hỗ trợ SAS Zero Point Calibration & Torque Sensor Reset, máy cân chỉnh thước lái 3D.',
+      steps: [
+        'Kiểm tra điện áp nguồn 12V và cầu chì công suất lớn (60A–80A) cấp cho mô-đun EPS.',
+        'Đọc dữ liệu góc lái SAS khi xe đi thẳng; kiểm tra độ rơ thước lái và rô-tuyn lái trong/ngoài.',
+        'Cân chỉnh lại độ chụm bánh xe (Wheel Alignment) nếu vô-lăng bị lệch cơ khí.',
+        'Thực hiện quy trình khởi tạo điểm 0 cảm biến góc lái và mô-men trên máy chẩn đoán.'
+      ],
+      reset: 'Chạy chức năng Steering Angle Sensor Calibration (xoay hết lái trái – phải – về giữa) và xóa lỗi EPS/ESC.'
+    },
+    {
+      id: 'cmn_brake_c1288',
+      dtc: 'C1288',
+      system: 'Hệ thống Phanh',
+      powertrain: 'COMMON',
+      severity: 'MEDIUM',
+      title: 'Rung giật vô-lăng khi rà phanh ở tốc độ > 60 km/h và kêu rít chói tai khi phanh',
+      symptoms: 'Đạp phanh từ tốc độ 60–100 km/h thấy vô-lăng và bàn đạp phanh rung bần bật; khi chạy chậm có tiếng kêu ken két hoặc bó nhẹ bánh xe.',
+      liveData: 'Độ đảo mặt đĩa phanh (Disc Runout) đo bằng đồng hồ so vượt ngưỡng > 0,05 mm; độ dày má phanh mòn không đều 2 bên.',
+      rootCause: 'Đĩa phanh bị cong vênh do đang nóng gặp nước sâu (rửa xe ngay khi phanh nóng), kẹt chốt trượt cùm phanh (Slide Pins) do khô mỡ hoặc má phanh mòn tới thanh báo mòn.',
+      safety: 'Quãng đường phanh kéo dài và mất ổn định hướng khi phanh khẩn cấp.',
+      sst: 'Đồng hồ so đo độ đảo đĩa phanh, thước panme đo độ dày đĩa, máy láng đĩa phanh trực tiếp trên xe.',
+      steps: [
+        'Tháo bánh xe đo độ dày đĩa phanh (so sánh giới hạn tối thiểu khắc trên đĩa) và đo độ đảo bằng đồng hồ so.',
+        'Kiểm tra độ trơn trượt của 2 chốt trượt cùm phanh và phớt cao su chắn bụi piston.',
+        'Láng phẳng lại đĩa phanh (nếu còn dày trên giới hạn) hoặc thay cặp đĩa + bộ má phanh mới chính hãng.',
+        'Vệ sinh rãnh trượt má phanh và tra mỡ chịu nhiệt chuyên dụng gốc Silicone vào chốt trượt.'
+      ],
+      reset: 'Rà phanh nhẹ nhàng trong 200 km đầu sau khi thay đĩa/má phanh mới để tạo bề mặt tiếp xúc đều.'
+    },
+    {
+      id: 'cmn_susp_c1095',
+      dtc: 'C1095',
+      system: 'Hệ thống Treo',
+      powertrain: 'COMMON',
+      severity: 'MEDIUM',
+      title: 'Tiếng kêu lục cục, lụp cụp gầm trước khi đi qua gờ giảm tốc hoặc đường xóc',
+      symptoms: 'Nghe tiếng kêu khô khốc dưới gầm trước khi đánh lái qua ổ gà, gờ giảm tốc; cảm giác gầm xe bồng bềnh kém chắc chắn.',
+      liveData: 'Kiểm tra cơ khí trên cầu nâng: rơ khớp cầu rô-tuyn thanh cân bằng (Link Stabilizer), nứt vỡ cao su càng A hoặc chảy dầu ty giảm xóc.',
+      rootCause: 'Cao su chân càng A, cao su thanh cân bằng bị lão hóa nứt gãy sau 50.000–80.000 km; rơ rô-tuyn cân bằng hoặc hỏng vòng bi bát bèo phuộc trước.',
+      safety: 'Nếu rô-tuyn trụ đứng (Ball Joint) rơ nặng có nguy cơ tuột khớp gây mất lái rất nguy hiểm.',
+      sst: 'Cầu nâng 2 trụ, xà beng kiểm tra độ rơ khớp gầm, máy ép thủy lực thay cao su càng.',
+      steps: [
+        'Nâng xe kiểm tra trực quan chảy dầu trên 4 ty giảm xóc và kiểm tra nứt rách cao su chụp bụi thước lái/láp.',
+        'Lắc bánh xe theo phương ngang/dọc và bẩy nhẹ khớp rô-tuyn thanh cân bằng, rô-tuyn trụ đứng, cao su càng A.',
+        'Thay thế cặp rô-tuyn cân bằng, cao su thanh cân bằng hoặc ép lại cao su càng A đúng vị trí góc lắp.',
+        'Siết toàn bộ bu-lông cao su càng ở trạng thái xe hạ tải tự nhiên để không bị xoắn rách cao su.'
+      ],
+      reset: 'Cân chỉnh lại góc đặt bánh xe (Camber, Caster, Toe) trên máy 3D sau khi thay thế chi tiết gầm.'
+    },
+    {
+      id: 'cmn_hvac_b1421',
+      dtc: 'B1421',
+      system: 'Điều hòa',
+      powertrain: 'COMMON',
+      severity: 'MEDIUM',
+      title: 'Điều hòa không mát sâu, lúc mát lúc nóng hoặc đóng ngắt lốc lạnh liên tục',
+      symptoms: 'Cửa gió thổi yếu hoặc chỉ mát khi chạy nhanh trên cao tốc, dừng đèn đỏ hết lạnh; đôi khi có mùi ẩm mốc hoặc đóng băng đường ống hạ áp.',
+      liveData: 'Áp suất thấp áp LP lệch khỏi chuẩn (2,0–2,8 bar), cao áp HP quá cao (> 18 bar) hoặc quá thấp (< 9 bar); nhiệt độ cửa gió > 14°C.',
+      rootCause: 'Thiếu hụt gas lạnh do rò rỉ giàn lạnh/gioăng phớt, quạt làm mát giàn nóng chạy yếu, bẩn lọc gió điều hòa hoặc kẹt van tiết lưu/van đuôi lốc.',
+      safety: 'Đeo kính bảo hộ khi thao tác với gas lạnh áp suất cao; xe điện EV tuyệt đối chỉ dùng dầu lốc POE cách điện.',
+      sst: 'Bộ đồng hồ đo áp suất gas R134a/R1234yf, máy thu hồi & nạp gas tự động, đèn UV soi rò rỉ.',
+      steps: [
+        'Kiểm tra tình trạng lọc gió điều hòa cabin và tốc độ quay của quạt giàn nóng phía đầu xe.',
+        'Kết nối đồng hồ đo áp suất hai nhánh LP/HP khi bật điều hòa tối đa (Lo, lấy gió trong).',
+        'Thử kín hệ thống bằng khí Nitơ hoặc dung dịch tạo bọt/đèn UV tìm vị trí xì gas (giàn nóng, giàn lạnh, van nạp).',
+        'Hút chân không tối thiểu 20 phút rồi nạp đúng khối lượng gas (gam) và đúng loại dầu lốc theo tem nắp ca-pô.'
+      ],
+      reset: 'Kiểm tra nhiệt độ cửa gió trung tâm đạt 6–9°C và chạy kiểm tra đóng/ngắt quạt làm mát ổn định.'
+    },
+    {
+      id: 'cmn_tpms_c2121',
+      dtc: 'C2121',
+      system: 'Bánh xe & Lốp',
+      powertrain: 'COMMON',
+      severity: 'LOW',
+      title: 'Đèn cảnh báo Áp suất lốp TPMS nhấp nháy rồi sáng cố định dù lốp vẫn đủ hơi',
+      symptoms: 'Đèn áp suất lốp nhấp nháy khoảng 60 giây khi bật khóa rồi sáng hẳn, màn hình hiện dấu "--" ở 1 hoặc nhiều bánh.',
+      liveData: 'Mất tín hiệu tần số RF (315/433 MHz) từ van cảm biến TPMS hoặc điện áp pin cảm biến báo Low Battery.',
+      rootCause: 'Pin lithium tích hợp bên trong van cảm biến TPMS cạn sau 5–7 năm, thợ vá lốp làm gãy thân van cảm biến hoặc chưa học lại vị trí van sau khi đảo lốp.',
+      safety: 'Cần đo áp suất lốp thủ công định kỳ cho tới khi khắc phục cảm biến để tránh nổ lốp trên cao tốc.',
+      sst: 'Thiết bị kích hoạt & lập trình van cảm biến TPMS (Autel TS508/TS608).',
+      steps: [
+        'Dùng đồng hồ đo cơ kiểm tra áp suất thực tế cả 4 bánh (và bánh dự phòng nếu có van cảm biến).',
+        'Dùng máy quét TPMS đứng cạnh từng bánh để đọc ID, tần số và trạng thái pin của 4 cảm biến.',
+        'Thay mới van cảm biến đã chết pin/gãy và sao chép (Clone) ID cũ hoặc đăng ký ID mới vào hộp ECU TPMS.',
+        'Bơm chuẩn áp suất theo tem khung cửa lái (thường 2,2 – 2,5 bar).'
+      ],
+      reset: 'Thực hiện quy trình TPMS Relearn qua cổng OBD-II hoặc chạy xe liên tục 10–15 phút ở tốc độ > 30 km/h.'
+    },
+    {
+      id: 'cmn_epb_c2007',
+      dtc: 'C2007',
+      system: 'Hệ thống Phanh',
+      powertrain: 'COMMON',
+      severity: 'HIGH',
+      title: 'Bó kẹt mô-tơ phanh tay điện tử EPB bánh sau hoặc báo đèn cảnh báo phanh tay màu vàng',
+      symptoms: 'Bánh sau bị ghì cứng không nhả hoàn toàn khi nhấn ga khởi hành, đèn cảnh báo EPB sáng vàng và mất chức năng Auto Hold.',
+      liveData: 'Dòng mô-tơ EPB vượt ngưỡng > 18A hoặc báo hở mạch/kẹt trục vít chấp hành bánh sau trái/phải.',
+      rootCause: 'Ép piston phanh sau thủ công mà chưa đưa hệ thống về Chế độ Bảo dưỡng (EPB Maintenance Mode), đứt dây giắc 2 chân tại cùm phanh hoặc nước vào kẹt mô-tơ.',
+      safety: 'Tuyệt đối không cố chạy xe khi bánh sau đang bó phanh vì sẽ làm cháy má phanh, cong đĩa và sôi dầu phanh.',
+      sst: 'Máy chẩn đoán kích hoạt EPB Service Mode, đồng hồ vạn năng.',
+      steps: [
+        'Đọc mã lỗi trong mô-đun EPB/ESC để xác định chính xác bánh sau trái hay phải.',
+        'Kiểm tra giắc điện 2 chân và dây dẫn đi vào mô-tơ phanh tay điện tử xem có bị đứt ngầm/oxy hóa không.',
+        'Tháo cụm mô-tơ EPB kiểm tra trục vít hành tinh, piston phanh và thay mới nếu kẹt/vỡ bánh răng nhựa.',
+        'Lắp hoàn thiện và dùng máy chẩn đoán chạy chu trình hiệu chuẩn đóng/nhả phanh tay.'
+      ],
+      reset: 'Thoát EPB Maintenance Mode trên máy chẩn đoán, đạp phanh chân 3 lần và kéo/nhả công tắc EPB kiểm tra lực giữ.'
+    },
+    {
+      id: 'cmn_adas_c1a67',
+      dtc: 'C1A67',
+      system: 'Thân vỏ & ADAS',
+      powertrain: 'COMMON',
+      severity: 'MEDIUM',
+      title: 'Cảnh báo hệ thống An toàn Chủ động ADAS (Phanh khẩn cấp AEB / Giữ làn LKA / ACC) tạm ngừng',
+      symptoms: 'Bảng đồng hồ hiện thông báo "Radar bị che khuất" hoặc "Camera phía trước không khả dụng", không bật được Ga tự động thích ứng ACC.',
+      liveData: 'Góc lệch trục ngang/dọc Radar vượt ±2,5° hoặc Camera kính lái báo lỗi mất tiêu cự/chưa hiệu chuẩn.',
+      rootCause: 'Bùn đất/nước mưa dày che logo chứa Radar đầu xe, kính lái bị thay mới nhưng chưa hiệu chuẩn (Calibrate) lại Camera ADAS, hoặc va chạm nhẹ làm cong giá đỡ Radar.',
+      safety: 'Người lái vẫn kiểm soát xe bình thường nhưng không còn hỗ trợ phanh khẩn cấp tự động AEB.',
+      sst: 'Bộ bảng bia hiệu chuẩn ADAS tĩnh/động và máy chẩn đoán chuyên hãng.',
+      steps: [
+        'Vệ sinh sạch bề mặt logo cản trước (vị trí đặt Radar) và vùng kính lái phía trước gương chiếu hậu (vị trí Camera).',
+        'Kiểm tra độ phẳng, chắc chắn của giá đỡ Radar xem có bị xô lệch sau va chạm nhẹ không.',
+        'Quét mã lỗi hộp Front Camera / Radar và kiểm tra nguồn/mạng CAN.',
+        'Tiến hành hiệu chuẩn lại Camera/Radar (Static hoặc Dynamic Calibration) bằng máy chẩn đoán.'
+      ],
+      reset: 'Hoàn tất quy trình ADAS Calibration, xóa mã lỗi và chạy thử kiểm tra nhận diện vạch kẻ đường & xe phía trước.'
+    },
+
+    /* --- NHÓM ĐẶC THÙ XE THUẦN ĐIỆN (EV / BEV: VINFAST VF 3/5/6/7/8/9, BYD, IONIQ 5...) --- */
+    {
+      id: 'ev_std_p0aa6',
+      dtc: 'P0AA6',
+      system: 'Hệ thống HV/Pin',
+      powertrain: 'EV',
+      severity: 'HIGH',
+      title: 'Lỗi suy giảm điện trở cách điện Hệ thống Pin Cao Áp (HV Isolation Fault)',
+      symptoms: 'Xe báo cảnh báo đỏ "Kiểm tra hệ thống điện / High Voltage System Fault", ngắt chế độ Ready hoặc từ chối sạc nhanh DC.',
+      liveData: 'HV Isolation Resistance < 500 Ω/V (Chuẩn > 1.000 kΩ), rò điện áp nhánh HV+ hoặc HV- ra thân vỏ.',
+      rootCause: 'Nước/ẩm xâm nhập giắc cáp cao áp màu cam dưới gầm sau khi đi ngập nước, rò cách điện lốc lạnh điện cao áp (HV Compressor) hoặc bộ sưởi PTC.',
+      safety: 'Bắt buộc đeo găng cách điện Class 0 (1.000V), rút cầu chì dịch vụ MSD và chờ tụ Inverter xả < 60V DC.',
+      sst: 'Đồng hồ đo điện trở cách điện Megohmmeter 500V/1000V, máy chẩn đoán BMS.',
+      steps: [
+        'Đọc giá trị điện trở cách điện trong hộp BMS để xác định rò nhánh Pin hay nhánh phụ tải ngoài Pin.',
+        'Rút cầu chì ngắt dịch vụ MSD, kiểm tra toàn bộ giắc cáp màu cam gầm xe xem có nước hoặc cháy chân tiếp xúc không.',
+        'Cô lập từng phụ tải cao áp (Lốc AC điện, Sưởi PTC, Bộ sạc OBC, Inverter) rồi đo cách điện bằng Megohmmeter.',
+        'Sấy khô/thay phớt giắc hoặc thay cụm phụ tải bị rò cách điện, lắp lại MSD.'
+      ],
+      reset: 'Xóa mã lỗi trong BMS & VCU, bật khóa Ready kiểm tra điện trở cách điện đạt > 10 MΩ.'
+    },
+    {
+      id: 'ev_std_p0a80',
+      dtc: 'P0A80',
+      system: 'Hệ thống HV/Pin',
+      powertrain: 'EV',
+      severity: 'HIGH',
+      title: 'Mất cân bằng điện áp Cell Pin Cao Áp hoặc suy giảm dung lượng (Chế độ Rùa / Turtle Mode)',
+      symptoms: 'Quãng đường đi được tụt nhanh bất thường, % pin (SOC) nhảy bậc, xe giới hạn tốc độ & công suất (biểu tượng con rùa).',
+      liveData: 'Chênh lệch điện áp Cell Max – Cell Min > 80 mV khi tăng tốc, nhiệt độ 1 mô-đun tăng bất thường.',
+      rootCause: 'Suy giảm 1 mô-đun cell pin, lỗi cảm biến nhiệt độ nội bộ pack pin hoặc lâu ngày chỉ sạc nhanh DC mà không sạc đầy AC 100% để BMS cân bằng cell.',
+      safety: 'Nếu nhiệt độ cell pin > 60°C cần đỗ xe nơi thoáng mát và không cắm sạc ngay.',
+      sst: 'Máy chẩn đoán đọc dữ liệu từng Cell BMS, thiết bị cân bằng mô-đun pin chuyên dụng.',
+      steps: [
+        'Đọc toàn bộ điện áp Cell 1 → Cell N và nhiệt độ các cảm biến trong khối pin HV.',
+        'Thực hiện sạc chậm AC đến 100% và duy trì cắm thêm 2 giờ để BMS kích hoạt cân bằng cell (Cell Balancing).',
+        'Kiểm tra bơm tuần hoàn và mức dung dịch làm mát pin HV (loại điện môi thấp).',
+        'Nếu độ lệch điện áp cell vẫn > 100 mV sau cân bằng, hạ pack pin thay thế mô-đun lỗi.'
+      ],
+      reset: 'Chạy quy trình BMS Cell Calibration & cập nhật phần mềm quản lý pin mới nhất.'
+    },
+    {
+      id: 'ev_std_u0111',
+      dtc: 'U0111',
+      system: 'Điện/ECU',
+      powertrain: 'EV',
+      severity: 'MEDIUM',
+      title: 'Sụt áp Ắc-quy phụ 12V gây lỗi hàng loạt đèn ảo & không bật được trạng thái Ready',
+      symptoms: 'Màn hình báo hàng loạt lỗi ảo (ADAS, Phanh, BMS, Túi khí), xe không đóng được rơ-le chính (Main Contactor) để đi số D/R.',
+      liveData: 'Điện áp bình phụ 12V < 11,6V, dòng sạc từ bộ hạ áp DC-DC bất thường, nhiều hộp ECU báo lỗi mất giao tiếp mạng CAN (Uxxxx).',
+      rootCause: 'Bình ắc-quy phụ 12V bị chai hoặc tiêu hao ngầm (xe đậu lâu, cập nhật OTA, camera hành trình đấu trực tiếp) làm tụt áp sâu dưới ngưỡng nuôi hộp VCU/BMS.',
+      safety: 'Tuyệt đối không đấu ngược cực khi kích bình 12V vì có thể đánh thủng mạch DC-DC Converter.',
+      sst: 'Máy đo dung lượng bình 12V, đồng hồ VOM, máy chẩn đoán xóa lỗi tổng.',
+      steps: [
+        'Đo điện áp nghỉ và chỉ số CCA của bình ắc-quy phụ 12V.',
+        'Sau khi kích nguồn lên Ready, đo điện áp nạp ra từ bộ DC-DC Converter (chuẩn 13,8V – 14,4V).',
+        'Sạc đầy hoặc thay mới bình 12V đúng chủng loại (AGM/EFB) theo tiêu chuẩn của hãng xe điện.',
+        'Tháo cọc âm 12V 5 phút (Hard Reset VCU) rồi lắp lại và quét xóa toàn bộ mã lỗi chữ U.'
+      ],
+      reset: 'Khóa cửa cho xe vào chế độ ngủ sâu (Sleep Mode) 15 phút để hệ thống đồng bộ lại trạng thái 12V.'
+    },
+    {
+      id: 'ev_std_p0d3e',
+      dtc: 'P0D3E',
+      system: 'Hệ thống HV/Pin',
+      powertrain: 'EV',
+      severity: 'MEDIUM',
+      title: 'Không nhận sạc nhanh DC / Ngắt sạc giữa chừng (Lỗi cổng sạc CCS2, chốt khóa sạc & OBC)',
+      symptoms: 'Cắm súng sạc trụ DC/AC báo đèn đỏ hoặc lỗi "Charging Interrupted", chốt khóa súng sạc không khóa hoặc bị kẹt không rút được súng.',
+      liveData: 'Tín hiệu chân CP (Control Pilot) / PP (Proximity Pilot) không ổn định; cảm biến nhiệt độ cổng sạc > 85°C.',
+      rootCause: 'Bẩn/cháy xém tiếp điểm cổng sạc CCS2, kẹt mô-tơ chốt khóa súng sạc (Charge Port Actuator), lỗi cảm biến nhiệt chân sạc hoặc lỗi mạch bộ sạc tích hợp OBC (khi sạc AC).',
+      safety: 'Ngắt sạc từ trụ trước khi kiểm tra; nếu kẹt súng hãy dùng dây kéo mở khóa cơ khẩn cấp trong cốp/khoang máy.',
+      sst: 'Đồng hồ đo điện trở chân PP/CP, máy chẩn đoán kiểm tra hộp OBC & EVCC.',
+      steps: [
+        'Thử đổi sang trụ sạc khác (hoặc thử sạc AC tại nhà vs sạc nhanh DC) để phân tách lỗi do trụ hay do xe.',
+        'Kiểm tra trực quan các chân đồng cổng sạc CCS2 xem có bị lỏng, rỉ sét, cháy đen hoặc dị vật không.',
+        'Đọc Live Data hộp EVCC/OBC: kiểm tra trạng thái chốt khóa súng sạc và nhiệt độ 2 chân DC+/DC-.',
+        'Thay cụm chốt khóa cổng sạc, cụm cổng sạc CCS2 hoặc hộp OBC nếu đo xác định hỏng phần cứng.'
+      ],
+      reset: 'Xóa mã lỗi trong EVCC/OBC và cắm thử cả sạc AC lẫn sạc nhanh DC xác nhận dòng nạp ổn định.'
+    },
+    {
+      id: 'ev_std_p0a94',
+      dtc: 'P0A94',
+      system: 'Hệ thống HV/Pin',
+      powertrain: 'EV',
+      severity: 'HIGH',
+      title: 'Quá nhiệt Bộ Biến tần (Inverter) hoặc lỗi bơm điện tuần hoàn làm mát Pin HV & Mô-tơ',
+      symptoms: 'Xe báo giảm công suất động cơ điện khi leo dốc/chạy cao tốc, quạt két làm mát kêu rất to hoặc dừng sạc nhanh DC sớm.',
+      liveData: 'Nhiệt độ IGBT Inverter > 95°C hoặc chênh lệch nhiệt độ nước vào/ra pack pin tăng cao; bơm nước điện báo lỗi kẹt/quá dòng.',
+      rootCause: 'Bơm nước làm mát điện (EWP) yếu/chết, thiếu hụt dung dịch làm mát điện môi thấp, kẹt van chia nước đa chiều (Multi-way Valve) hoặc tắc cánh két tản nhiệt.',
+      safety: 'Dừng xe chờ hạ nhiệt; tuyệt đối KHÔNG đổ nước lọc hay nước làm mát xe xăng thông thường vào bình nước làm mát pin điện môi thấp.',
+      sst: 'Máy chẩn đoán kích hoạt bơm nước điện xả khí, máy nạp chân không dung dịch làm mát EV.',
+      steps: [
+        'Kiểm tra mức dung dịch làm mát tại bình nước phụ pin HV & Inverter, soi rò rỉ đường ống gầm xe.',
+        'Dùng máy chẩn đoán kích hoạt thử từng bơm nước điện (EWP) và van đa chiều nghe tiếng chạy & kiểm tra dòng.',
+        'Vệ sinh sạch bề mặt két tản nhiệt phía trước và kiểm tra cửa chớp khí động học (AGS) có kẹt đóng không.',
+        'Thay bơm nước điện/van chia lỗi và nạp xả e (khí) chân không bằng đúng dung dịch làm mát điện môi thấp.'
+      ],
+      reset: 'Chạy chức năng Coolant Bleeding (Xả khí tự động hệ làm mát EV) trên máy chẩn đoán và xóa lỗi.'
+    },
+    {
+      id: 'ev_std_p0a78',
+      dtc: 'P0A78',
+      system: 'Hệ thống HV/Pin',
+      powertrain: 'EV',
+      severity: 'HIGH',
+      title: 'Rung giật khi đề-pa hoặc mất Phanh tái sinh (Regen Braking) do lỗi cảm biến Resolver Mô-tơ',
+      symptoms: 'Xe tăng tốc bị khựng/giật nhẹ, báo tắt tính năng phanh tái sinh năng lượng hoặc hiện cảnh báo hệ thống truyền động điện.',
+      liveData: 'Tín hiệu Sin/Cos của cảm biến vị trí Rotor (Resolver) lệch pha hoặc nhiễu xung khi mô-tơ quay.',
+      rootCause: 'Lỏng/ẩm giắc cảm biến Resolver gắn trên đuôi mô-tơ điện, lệch góc Offset sau khi tháo lắp Inverter/Mô-tơ hoặc hỏng cuộn dây Resolver.',
+      safety: 'Ngắt nguồn cao áp (MSD) và chờ tụ xả an toàn trước khi kiểm tra khu vực mô-tơ & Inverter.',
+      sst: 'Máy hiện sóng Oscilloscope đo xung Resolver, máy chẩn đoán hỗ trợ Resolver Offset Learning.',
+      steps: [
+        'Quét mã lỗi trong hộp điều khiển mô-tơ (MCU/Inverter) và đọc góc vị trí Rotor tức thời.',
+        'Kiểm tra giắc cắm, lớp bọc chống nhiễu (Shielding) của cáp cảm biến Resolver đi từ mô-tơ lên Inverter.',
+        'Đo điện trở cuộn kích thích (Exc) và cuộn Sin/Cos của cảm biến Resolver so với thông số chuẩn xưởng.',
+        'Thực hiện căn chỉnh lại góc lệch 0 (Resolver Zero Offset Calibration) hoặc thay cảm biến/bộ Inverter nếu lỗi.'
+      ],
+      reset: 'Chạy quy trình Resolver Angle Calibration trên máy chẩn đoán và chạy thử kiểm tra phanh tái sinh ở các mức.'
+    },
+    {
+      id: 'ev_std_b2aaa',
+      dtc: 'B2AAA',
+      system: 'Điều hòa',
+      powertrain: 'EV',
+      severity: 'MEDIUM',
+      title: 'Lỗi bộ sưởi Cabin PTC cao áp hoặc Bơm nhiệt (Heat Pump) làm mất sưởi / điều hòa kém lạnh',
+      symptoms: 'Bật điều hòa nóng mùa đông không có hơi ấm, hoặc mùa hè điều hòa kém mát đồng thời tiêu thụ % pin tăng vọt bất thường.',
+      liveData: 'Dòng tiêu thụ bộ sưởi PTC = 0A khi đặt nhiệt độ HI; lỗi cầu chì cao áp nhánh PTC hoặc kẹt van điện từ hệ bơm nhiệt.',
+      rootCause: 'Cháy phần tử bán dẫn trong bộ sưởi PTC cao áp, đứt cầu chì nhánh phụ tải HV trong hộp phân phối PDU hoặc kẹt van tiết lưu điện tử (EXV).',
+      safety: 'Bộ sưởi PTC và Lốc điều hòa xe điện dùng điện 400V DC — bắt buộc cắt nguồn cao áp MSD trước khi tháo.',
+      sst: 'Đồng hồ đo cách điện, máy chẩn đoán đọc dữ liệu HVAC EV & Heat Pump.',
+      steps: [
+        'Kiểm tra mã lỗi trong mô-đun quản lý nhiệt (Thermal Management / HVAC ECU).',
+        'Kiểm tra cầu chì cao áp cấp cho bộ sưởi PTC và lốc điều hòa điện trong hộp PDU.',
+        'Kích hoạt thử từng van điện từ (EXV / Chiller Valve) và theo dõi áp suất/nhiệt độ gas qua Live Data.',
+        'Thay bộ sưởi PTC hoặc van EXV lỗi và nạp đúng chuẩn gas + dầu POE cách điện.'
+      ],
+      reset: 'Xóa lỗi HVAC, kiểm tra sưởi nóng/làm mát cabin và chức năng làm mát pin khi sạc nhanh.'
+    },
+
+    /* --- NHÓM ĐẶC THÙ XE XĂNG (ICE & HYBRID) --- */
+    {
+      id: 'ice_std_p0171',
+      dtc: 'P0171',
+      system: 'Động cơ',
+      powertrain: 'ICE',
+      severity: 'HIGH',
+      title: 'Đèn Check Engine sáng — Hỗn hợp hòa khí quá nghèo xăng (System Too Lean Bank 1)',
+      symptoms: 'Xe nổ máy rung nhẹ ở chế độ không tải, tăng tốc hơi ì/khựng ga, đôi khi chết máy khi dừng đèn đỏ và báo sáng đèn Check Engine.',
+      liveData: 'Long Term Fuel Trim (LTFT) > +15%, Short Term Fuel Trim (STFT) tăng cao ở không tải nhưng giảm về 0 khi đạp ga lên 2.500 v/p.',
+      rootCause: 'Hở gió nạp sau cảm biến MAF (nứt ống cao su cổ hút, hở gioăng cổ góp nạp, kẹt mở van thông hơi bình xăng EVAP), bẩn cảm biến MAF hoặc bơm xăng yếu/tắc lọc xăng.',
+      safety: 'Chạy lâu ở trạng thái nghèo xăng làm buồng đốt quá nhiệt, có thể gây kích nổ và cháy xupap xả.',
+      sst: 'Máy tạo khói dò rò rỉ chân không (Smoke Machine), đồng hồ đo áp suất xăng, máy chẩn đoán đọc Fuel Trim.',
+      steps: [
+        'Đọc thông số STFT/LTFT ở không tải và 2.500 v/p để phân biệt hở gió nạp (chân không) hay thiếu áp xăng.',
+        'Dùng máy tạo khói bơm vào đường ống nạp kiểm tra rò rỉ gioăng cổ hút, ống chân không trợ lực phanh và van PCV.',
+        'Vệ sinh cảm biến lưu lượng khí nạp MAF bằng dung dịch chuyên dụng (MAF Cleaner).',
+        'Đo áp suất bơm xăng thấp áp (chuẩn 3,0–4,2 bar) và kiểm tra lưu lượng kim phun.'
+      ],
+      reset: 'Xóa mã lỗi PCM/ECU và theo dõi LTFT ổn định trong khoảng -5% đến +5%.'
+    },
+    {
+      id: 'ice_std_p0420',
+      dtc: 'P0420',
+      system: 'Động cơ',
+      powertrain: 'ICE',
+      severity: 'MEDIUM',
+      title: 'Hiệu suất Bộ xúc tác khí thải 3 thành phần (Catalytic Converter) dưới ngưỡng cho phép',
+      symptoms: 'Đèn Check Engine sáng liên tục nhưng xe vẫn chạy gần như bình thường; nếu bầu xúc tác bị tắc nặng thì xe ì máy, nóng gầm và khó đạt chuẩn khí thải đăng kiểm.',
+      liveData: 'Đồ thị điện áp cảm biến Oxy sau xúc tác (O2S Bank 1 Sensor 2) dao động mạnh theo nhịp của cảm biến trước (chuẩn phải là đường phẳng ~0,65–0,75V).',
+      rootCause: 'Lõi gốm bầu xúc tác bị lão hóa/nứt vỡ (thường do xe từng bị bỏ máy để xăng sống cháy trong ống xả hoặc dùng xăng chất lượng kém), rò rỉ cổ xả trước cảm biến O2 số 2.',
+      safety: 'Không đậu xe trên cỏ khô khi bầu xúc tác đang quá nhiệt; khắc phục dứt điểm lỗi bỏ máy trước khi thay bầu mới.',
+      sst: 'Máy chẩn đoán vẽ đồ thị sóng 2 cảm biến Oxy, súng đo nhiệt độ hồng ngoại, camera nội soi.',
+      steps: [
+        'So sánh đồ thị điện áp cảm biến Oxy số 1 (trước bầu) và số 2 (sau bầu) khi máy đã nóng 85°C ở 2.000 v/p.',
+        'Kiểm tra kỹ xem ống xả đoạn nối giữa 2 cảm biến có bị xì hở khí xả hay không.',
+        'Dùng súng đo nhiệt độ so sánh đầu vào và đầu ra bầu xúc tác (bầu tốt đầu ra nóng hơn đầu vào 30–80°C).',
+        'Thay thế bộ xúc tác mới chuẩn Euro 4/5 (hoặc vệ sinh phục hồi nếu mới chớm bám muội).'
+      ],
+      reset: 'Xóa mã lỗi ECU và chạy chu trình Driving Cycle để màn hình Catalyst Monitor chuyển sang trạng thái Ready.'
+    },
+    {
+      id: 'ice_std_p0011',
+      dtc: 'P0011',
+      system: 'Động cơ',
+      powertrain: 'ICE',
+      severity: 'HIGH',
+      title: 'Sai lệch góc pha trục cam biến thiên (Camshaft Position Timing Over-Advanced)',
+      symptoms: 'Đèn Check Engine sáng, tiếng máy kêu lọc cọc lúc mới đề nguội buổi sáng, xe yếu ở tua thấp và hao xăng hơn bình thường.',
+      liveData: 'Góc pha trục cam thực tế (Actual Cam Angle) không bám theo góc đặt mục tiêu (Target Cam Angle) của ECU.',
+      rootCause: 'Chậm thay nhớt làm cặn bùn bít lưới lọc & kẹt van điều khiển dầu pha cam (OCV), dùng sai độ nhớt dầu máy quá đặc, giãn xích cam hoặc hỏng bộ chấp hành pha cam.',
+      safety: 'Nếu xích cam giãn quá giới hạn có thể nhảy răng gây va chạm xupap – pít-tông.',
+      sst: 'Máy chẩn đoán kích hoạt Active Test van OCV, đồng hồ đo áp suất dầu động cơ.',
+      steps: [
+        'Kiểm tra mức và chất lượng dầu động cơ (cặn đen, thiếu nhớt, sai cấp độ nhớt).',
+        'Tháo van điều khiển dầu OCV kiểm tra lưới lọc cặn và cấp điện 12V thử độ đóng mở trơn tru của lõi van.',
+        'Kiểm tra áp suất dầu động cơ thực tế tại chế độ không tải nóng (chuẩn ≥ 0,8–1,2 bar).',
+        'Nếu OCV & áp suất dầu tốt, kiểm tra dấu cân cam, độ căng xích cam và bộ nhông biến thiên pha cam.'
+      ],
+      reset: 'Thay dầu động cơ + lọc nhớt chuẩn hãng, xóa mã lỗi và kiểm tra đáp ứng góc pha cam khi đạp ga.'
+    },
+    {
+      id: 'ice_std_p0128',
+      dtc: 'P0128',
+      system: 'Động cơ',
+      powertrain: 'ICE',
+      severity: 'MEDIUM',
+      title: 'Nhiệt độ nước làm mát lâu nóng / thấp hơn ngưỡng mở Van hằng nhiệt (Thermostat)',
+      symptoms: 'Kim báo nhiệt độ động cơ lên rất chậm hoặc tụt thấp khi chạy cao tốc, sưởi cabin yếu, xe hao xăng hơn vì ECU giữ chế độ làm giàu hòa khí.',
+      liveData: 'Nhiệt độ nước làm mát (ECT) chỉ đạt 65–74°C sau 15 phút vận hành (chuẩn 85–95°C).',
+      rootCause: 'Van hằng nhiệt (Thermostat) bị kẹt ở trạng thái mở (hoặc thợ cũ tự ý tháo bỏ van hằng nhiệt), cảm biến nhiệt độ nước ECT báo sai lệch.',
+      safety: 'Động cơ luôn chạy nguội làm tăng mài mòn xi-lanh và nhanh tạo muội than buồng đốt.',
+      sst: 'Súng đo nhiệt độ hồng ngoại, máy chẩn đoán đọc ECT, bộ thử kín hệ thống làm mát.',
+      steps: [
+        'Đọc nhiệt độ ECT trên máy chẩn đoán lúc máy nguội (phải khớp nhiệt độ môi trường) và sau khi chạy 10 phút.',
+        'Sờ ống nước dưới két tản nhiệt sau 3 phút nổ máy: nếu ống nóng lên ngay cùng ống trên là van hằng nhiệt đang kẹt mở.',
+        'Thay cụm van hằng nhiệt mới chính hãng đúng nhiệt độ mở chuẩn (82°C hoặc 88°C) kèm gioăng mới.',
+        'Châm bổ sung đúng loại nước làm mát chuẩn hãng và xả sạch bọt khí (xả e).'
+      ],
+      reset: 'Xóa mã lỗi P0128 và kiểm tra nhiệt độ ECT ổn định trong dải 86–95°C.'
+    },
+    {
+      id: 'ice_std_p0507',
+      dtc: 'P0507',
+      system: 'Động cơ',
+      powertrain: 'ICE',
+      severity: 'MEDIUM',
+      title: 'Vòng tua máy không tải quá cao hoặc òa ga dao động liên tục (Idle Control RPM High)',
+      symptoms: 'Xe dừng tại chỗ nhưng vòng tua máy giữ ở mức 1.200–1.800 v/p không hạ xuống 700–800 v/p, vào số D/R bị giật mạnh.',
+      liveData: 'Engine RPM cao hơn Target Idle > 200 v/p; góc mở bướm ga không tải lệch chuẩn.',
+      rootCause: 'Vệ sinh bướm ga điện tử nhưng chưa chạy quy trình học lại vị trí không tải (Idle Air Volume Learning), kẹt bướm ga do muội than hoặc hở gió lớn sau bướm ga.',
+      safety: 'Hạn chế vào số đột ngột khi vòng tua đang cao để tránh hư hại hộp số tự động.',
+      sst: 'Dung dịch vệ sinh bướm ga chuyên dụng (Throttle Body Cleaner), máy chẩn đoán hỗ trợ Throttle/Idle Learn.',
+      steps: [
+        'Kiểm tra xem có ống chân không nào bị tuột/nứt sau cụm bướm ga không.',
+        'Tháo vệ sinh sạch muội than bám quanh mép cánh bướm ga điện tử (không cạy mạnh làm trượt bánh răng nhựa).',
+        'Kiểm tra tín hiệu 2 mạch cảm biến vị trí bướm ga (TPS1/TPS2) xem có trơn đều không.',
+        'Thực hiện quy trình học lại vị trí đóng kín bướm ga & lượng khí không tải khi máy đạt ≥ 80°C.'
+      ],
+      reset: 'Hoàn tất Idle Air Volume Learning trên máy chẩn đoán, xác nhận vòng tua không tải êm ở 650–800 v/p.'
+    },
+    {
+      id: 'ice_std_p0741',
+      dtc: 'P0741',
+      system: 'Hộp số',
+      powertrain: 'ICE',
+      severity: 'HIGH',
+      title: 'Hộp số tự động chuyển số bị giật cục, trễ số hoặc trượt ly hợp khóa biến mô (TCC)',
+      symptoms: 'Vào số D/R bị khựng mạnh, chuyển số giữa các cấp 2–3 bị giật, chạy cao tốc vòng tua máy cao hơn bình thường và đèn Check Engine sáng.',
+      liveData: 'Tốc độ trượt biến mô (TCC Slip RPM) > 150 v/p khi ECU đã ra lệnh khóa cứng; nhiệt độ dầu hộp số ATF tăng cao > 110°C.',
+      rootCause: 'Dầu hộp số tự động ATF quá hạn bị cháy đen mất độ nhớt, kẹt van solenoid điều khiển khóa biến mô (SLU/TCC) trong thân van thủy lực hoặc mòn bố ly hợp biến mô.',
+      safety: 'Không chạy tải nặng/leo dốc dài khi hộp số đang báo lỗi trượt để tránh cháy toàn bộ bộ lá côn.',
+      sst: 'Máy tuần hoàn thay dầu hộp số tự động, máy chẩn đoán đọc nhiệt độ ATF & dữ liệu TCU.',
+      steps: [
+        'Kiểm tra mức dầu, màu sắc và mùi của dầu hộp số ATF (nếu có mạt kim loại/mùi khét nặng là bố côn đã cháy).',
+        'Đọc thông số dòng điện điều khiển Solenoid khóa biến mô và áp suất đường dầu chính trong hộp TCU.',
+        'Thay lọc dầu hộp số, vệ sinh thân van thủy lực (Valve Body), kiểm tra/thay van solenoid lỗi và nạp đúng mã dầu ATF hãng.',
+        'Nếu vẫn trượt sau khi thay dầu & solenoid, cần hạ hộp số phục hồi biến mô thủy lực.'
+      ],
+      reset: 'Xóa mã lỗi TCU và chạy chức năng Reset Transmission Adaptive Learning trên máy chẩn đoán.'
+    },
+    {
+      id: 'ice_turbo_p0299',
+      dtc: 'P0299',
+      system: 'Động cơ',
+      powertrain: 'ICE',
+      turboOnly: true,
+      severity: 'HIGH',
+      title: 'Thiếu áp suất tăng áp Turbocharger (Turbo Underboost) — Xe tăng tốc lì yếu',
+      symptoms: 'Đạp thốc ga vượt xe thấy xe lên rất chậm, mất cảm giác bốc của Turbo, đôi khi có tiếng rít gió xì lớn trong khoang máy và sáng đèn Check Engine.',
+      liveData: 'Áp suất khí nạp thực tế (MAP / Boost Actual) thấp hơn áp suất mục tiêu (Target Boost) > 30 kPa khi tải cao.',
+      rootCause: 'Rách/tuột ống cao su đường khí nạp sau Turbo hoặc thủng két Intercooler, kẹt mở van xả áp Wastegate hoặc hỏng van điện từ điều khiển áp suất tăng áp.',
+      safety: 'Chạy trong tình trạng hở đường nạp làm tua-bin Turbo quay vượt tốc dễ hỏng trục cánh quạt.',
+      sst: 'Bộ thử áp suất kín đường nạp tăng áp (Boost Leak Tester), máy chẩn đoán đọc Target vs Actual Boost.',
+      steps: [
+        'Kiểm tra trực quan toàn bộ đai xiết và ống cao su từ cửa ra Turbo → Két Intercooler → Cổ bướm ga tìm vết rách hoặc vệt dầu ẩm.',
+        'Bơm áp suất thử kín đường nạp (~1,0 bar) để phát hiện vị trí xì hơi hoặc thủng két Intercooler.',
+        'Kiểm tra hành trình thanh đẩy và van xả áp Wastegate (điện tử hoặc chân không) xem có bị kẹt mở không.',
+        'Kiểm tra độ rơ dọc/ngang trục cánh quạt Turbocharger.'
+      ],
+      reset: 'Xóa mã lỗi PCM, hiệu chuẩn lại vị trí bộ chấp hành Wastegate điện (nếu thay mới) và chạy thử đo Boost.'
+    },
+
+    /* --- NHÓM ĐẶC THÙ XE DẦU DIESEL (COMMON RAIL • TURBO VGT • DPF • EGR • BUGI SẤY) --- */
+    {
+      id: 'dsl_std_p2002',
+      dtc: 'P2002',
+      system: 'Động cơ',
+      powertrain: 'DIESEL',
+      severity: 'HIGH',
+      title: 'Tắc nghẽn Bầu lọc hạt muội Diesel (DPF Efficiency Below Threshold) — Xe bị lì công suất',
+      symptoms: 'Đèn báo DPF nhấp nháy kèm đèn Check Engine, xe tự động giới hạn vòng tua < 2.500 v/p (Limp Mode), quạt két nước chạy liên tục và hao dầu.',
+      liveData: 'Cảm biến chênh áp DPF (Differential Pressure) cao > 15 kPa ở không tải; lượng muội tính toán (Soot Load) > 85%.',
+      rootCause: 'Xe máy dầu thường xuyên chạy quãng đường ngắn trong phố không đủ nhiệt độ để tự đốt muội tái sinh DPF, dùng dầu động cơ sai chuẩn (không phải ACEA C3) hoặc rò ống cảm biến chênh áp.',
+      safety: 'Nếu muội DPF đầy quá mức (> 100%) KHÔNG được ép tái sinh tại chỗ vì nguy cơ quá nhiệt cháy bầu lọc — phải tháo rửa chuyên dụng.',
+      sst: 'Máy chẩn đoán kích hoạt DPF Forced Regeneration, máy vệ sinh bầu DPF tuần hoàn.',
+      steps: [
+        'Đọc chỉ số Soot Load (%) và áp suất chênh áp trước/sau bầu DPF trên máy chẩn đoán.',
+        'Kiểm tra 2 ống cao su nối tới cảm biến chênh áp DPF xem có bị nứt/tắc muội và kiểm tra mức dầu máy (tránh dầu loãng do nhiên liệu lọt xuống).',
+        'Nếu Soot Load 70–95%: thay dầu nhớt chuẩn ACEA C3 và kích hoạt quy trình đốt muội cưỡng bức (DPF Static Regen) ngoài trời thoáng.',
+        'Nếu tắc nặng > 95%: tháo bầu lọc DPF ngâm súc rửa bằng máy chuyên dụng để làm sạch cả tro (Ash).'
+      ],
+      reset: 'Thực hiện chức năng DPF Replacement / Ash Reset trên máy chẩn đoán và kiểm tra chênh áp về < 1,5 kPa không tải.'
+    },
+    {
+      id: 'dsl_std_p0401',
+      dtc: 'P0401',
+      system: 'Động cơ',
+      powertrain: 'DIESEL',
+      severity: 'MEDIUM',
+      title: 'Tắc nghẽn muội than Van tuần hoàn khí xả EGR & Cổ góp nạp máy dầu (EGR Insufficient Flow)',
+      symptoms: 'Động cơ tăng tốc kém, ra nhiều khói đen khi đạp ga mạnh, tiếng máy gõ lớn hơn và báo sáng đèn Check Engine.',
+      liveData: 'Lưu lượng khí nạp MAF không giảm khi ECU ra lệnh mở van EGR; cảm biến vị trí van EGR báo kẹt.',
+      rootCause: 'Hỗn hợp muội khí xả kết hợp hơi dầu từ hệ thống thông hơi cacte tạo lớp bùn đen đặc kịt đóng kín van EGR, két làm mát EGR và đường cổ góp nạp.',
+      safety: 'Không tự ý bịt cơ khí van EGR trên xe Euro 4/5 vì sẽ làm tăng nhiệt buồng đốt, gây lỗi Check Engine và không đạt đăng kiểm.',
+      sst: 'Dung dịch tẩy muội carbon chuyên dụng, máy chẩn đoán kích hoạt Active Test van EGR.',
+      steps: [
+        'Dùng máy chẩn đoán ra lệnh đóng/mở van EGR (0% → 100%) theo dõi tín hiệu phản hồi vị trí van.',
+        'Tháo cụm van EGR, két làm mát khí xả EGR Cooler và cổ góp nạp kiểm tra độ đóng muội.',
+        'Vệ sinh sạch hoàn toàn muội bùn bám trên van EGR, đường ống dẫn và cổ góp nạp.',
+        'Thay van EGR mới nếu mô-tơ/bánh răng chấp hành đã cháy hoặc mòn trượt.'
+      ],
+      reset: 'Xóa mã lỗi ECM và chạy chức năng EGR Valve Offset Learning trên máy chẩn đoán.'
+    },
+    {
+      id: 'dsl_std_p0087',
+      dtc: 'P0087',
+      system: 'Động cơ',
+      powertrain: 'DIESEL',
+      severity: 'HIGH',
+      title: 'Áp suất ống phân phối Diesel Common Rail quá thấp (Fuel Rail Pressure Too Low)',
+      symptoms: 'Xe đề dai khó nổ, đang chạy đạp ga vượt thì đột ngột hụt ga hoặc chết máy giữa đường, báo đèn Check Engine.',
+      liveData: 'Áp suất thực tế ống Common Rail (Actual FRP) thấp hơn áp suất mục tiêu (Target FRP) > 150–300 bar khi tăng tải.',
+      rootCause: 'Tắc lọc dầu Diesel tách nước (rất hay gặp tại VN), lọt khí đường dầu thấp áp, kẹt van điều chỉnh lưu lượng hút (SCV) trên bơm cao áp hoặc 1 kim phun bị tụt áp đường dầu hồi quá lớn.',
+      safety: 'TUYỆT ĐỐI không nới lỏng rắc-co ống dầu cao áp khi máy đang nổ vì tia dầu Diesel áp suất > 1.800 bar có thể đâm xuyên da gây hoại tử.',
+      sst: 'Bộ chai đo lưu lượng dầu hồi kim phun Diesel (Injector Back-Leak Kit), máy chẩn đoán đọc FRP.',
+      steps: [
+        'Thay ngay lõi lọc dầu Diesel (lọc tinh & xả nước lọc tách nước) và kiểm tra xem có mạt kim loại sáng bóng trong cốc lọc không.',
+        'Kiểm tra áp suất bơm tiếp vận thấp áp và đảm bảo không lọt bọt khí vào đường hút bơm cao áp.',
+        'Thực hiện phép đo lưu lượng dầu hồi (Back-Leak Test) cả 4 kim phun trong 1 phút để tìm kim bị tụt áp.',
+        'Vệ sinh hoặc thay van điều áp SCV/IMV trên bơm cao áp (hoặc phục hồi bơm cao áp nếu có mạt sắt).'
+      ],
+      reset: 'Xả sạch e (khí) hệ thống nhiên liệu, chạy Pump Supply Learn / SCV Reset và xóa mã lỗi.'
+    },
+    {
+      id: 'dsl_std_p0299',
+      dtc: 'P0299',
+      system: 'Động cơ',
+      powertrain: 'DIESEL',
+      severity: 'HIGH',
+      title: 'Thiếu áp suất tăng áp Turbo VGT / Bi-Turbo máy dầu — Xe ì máy & có tiếng xì gió',
+      symptoms: 'Xe chạy rất yếu khi leo dốc/vượt xe, có tiếng rít gió to khi đạp ga hoặc ra khói đen đậm từ ống xả.',
+      liveData: 'Áp suất tăng áp thực tế (Boost Pressure) không đạt mục tiêu của ECU; bộ chấp hành cánh biến thiên VGT lệch vị trí.',
+      rootCause: 'Nứt rách ống cao su mềm nối két Intercooler (bệnh kinh điển xe bán tải/SUV máy dầu), kẹt muội cánh điều hướng VGT bên trong vỏ tua-bin hoặc hỏng mô-tơ điều khiển cánh VGT.',
+      safety: 'Tránh đạp ga kịch sàn kéo dài khi mất áp nạp vì hòa khí quá giàu dầu gây tắc nhanh bầu lọc DPF.',
+      sst: 'Bộ thử kín đường nạp Boost Tester, máy chẩn đoán kích hoạt cánh biến thiên VGT.',
+      steps: [
+        'Kiểm tra kỹ vết dầu loang và vết rách dọc thân các ống cao su Intercooler phía trước két nước.',
+        'Dùng máy chẩn đoán kích hoạt thanh đẩy mô-tơ VGT (0% → 100%) quan sát xem cánh biến thiên có chạy mượt hết hành trình không.',
+        'Vệ sinh cảm biến áp suất nạp MAP (thường bị muội EGR bít kín gây báo sai áp suất tăng áp).',
+        'Thay ống Intercooler rách hoặc tháo vệ sinh/phục hồi cụm cánh biến thiên Turbo VGT.'
+      ],
+      reset: 'Xóa mã lỗi ECM và chạy thử kiểm tra áp suất tăng áp đạt 1,8–2,4 bar (tuyệt đối) khi tải cao.'
+    },
+    {
+      id: 'dsl_std_p0671',
+      dtc: 'P0671',
+      system: 'Động cơ',
+      powertrain: 'DIESEL',
+      severity: 'LOW',
+      title: 'Lỗi mạch Bugi sấy động cơ Diesel (Glow Plug Circuit) — Khó nổ máy sáng sớm & khói trắng',
+      symptoms: 'Sáng sớm trời lạnh xe đề dài mới nổ, nổ xong máy rung vài giây kèm khói trắng mùi dầu sống; đèn hình lò xo sấy sáng lâu hoặc nhấp nháy.',
+      liveData: 'Hở mạch hoặc ngắn mạch bugi sấy xi-lanh 1–4 trong mô-đun điều khiển sấy (Glow Plug Control Module).',
+      rootCause: 'Đứt điện trở nung đầu bugi sấy sau 80.000–120.000 km hoặc hỏng rơ-le/hộp điều khiển sấy.',
+      safety: 'Khi tháo bugi sấy bị kẹt muội cần xịt dung dịch thấm ren và dùng cờ-lê lực giới hạn (< 25 Nm) để tránh gãy thân bugi trong nắp quy-lát.',
+      sst: 'Đồng hồ vạn năng đo điện trở nhỏ (0,5 – 1,5 Ω), cờ-lê lực.',
+      steps: [
+        'Đọc mã lỗi xác định chính xác xi-lanh nào (P0671 = Máy 1, P0672 = Máy 2, P0673 = Máy 3, P0674 = Máy 4).',
+        'Rút chụp dây bugi sấy đo điện trở từng cây về mát thân máy (chuẩn ~0,5 – 1,5 Ω; nếu ∞ Ω là đã cháy đứt).',
+        'Kiểm tra nguồn cấp từ rơ-le sấy khi bật khóa điện ON lúc máy nguội.',
+        'Thay mới bộ bugi sấy đúng điện áp chuẩn hãng (4,4V / 7V / 11V — không lắp nhầm loại).'
+      ],
+      reset: 'Xóa mã lỗi và kiểm tra khởi động nguội buổi sáng êm, không khói trắng.'
+    },
+    {
+      id: 'dsl_std_p0201',
+      dtc: 'P0201',
+      system: 'Động cơ',
+      powertrain: 'DIESEL',
+      severity: 'HIGH',
+      title: 'Lỗi kim phun Diesel Common Rail (Gõ máy nặng, rung giật không tải & bù nhiên liệu lệch)',
+      symptoms: 'Động cơ nổ rung mạnh, có tiếng gõ kim loại đanh "cạch cạch" khi lên ga, khói trắng/xám mùi hắc và đèn Check Engine sáng.',
+      liveData: 'Giá trị bù cân bằng kim phun (Injector Feedback/Correction Value) vượt quá ±3,0 mm³/st ở 1 hoặc nhiều xi-lanh.',
+      rootCause: 'Đầu béc kim phun bị mòn/đóng cặn do dùng dầu Diesel lẫn nước/tạp chất, hỏng cuộn Piezo/Solenoid bên trong kim phun hoặc lỏng giắc điện kim phun.',
+      safety: 'Kim phun Piezo hoạt động ở điện áp xung > 100V — tuyệt đối không rút giắc kim phun khi máy đang nổ.',
+      sst: 'Máy chẩn đoán đọc Feedback Value & mã hóa IMA/QR kim phun, máy cân chỉnh kim phun Common Rail.',
+      steps: [
+        'Đọc thông số bù nhiên liệu (Injector Correction) cả 4 máy ở chế độ không tải nóng (80°C).',
+        'Kiểm tra độ chặt và tiếp xúc chân giắc điện từng kim phun.',
+        'Tháo kim phun lệch nặng đưa lên băng thử Common Rail kiểm tra lưu lượng phun mồi, phun chính và đường dầu hồi.',
+        'Thay kim phun mới/đã phục hồi kèm long-đền đồng đáy kim phun mới và làm sạch hốc lắp kim.'
+      ],
+      reset: 'Bắt buộc nhập lại mã hiệu chuẩn (IMA / Compensation Code) khắc trên đỉnh kim phun mới vào ECM và chạy Pilot Injection Learn.'
+    }
+  ];
+
+  let comprehensiveFaultsSeeded = false;
+  function seedComprehensiveCommonFaults() {
+    if (comprehensiveFaultsSeeded || typeof COMMON_FAULTS === 'undefined' || !Array.isArray(COMMON_FAULTS)) return;
+    comprehensiveFaultsSeeded = true;
+    COMPREHENSIVE_COMMON_FAULTS.forEach(function (ef) {
+      const exists = COMMON_FAULTS.some(function (x) {
+        return x && (x.id === ef.id || (x.dtc === ef.dtc && String(x.title || '').slice(0, 20) === String(ef.title || '').slice(0, 20)));
+      });
+      if (!exists) COMMON_FAULTS.push(ef);
     });
   }
 
@@ -10690,22 +11443,36 @@ window.addEventListener('load', initApp);
     const vId = v && v.id ? String(v.id) : '';
     const vSig = ((v && (v.name + ' ' + (v.make || '') + ' ' + (v.shortName || ''))) || '').toLowerCase();
 
-    // 1. Kiểm tra chủ sở hữu trực tiếp trong COMMON_FAULTS (nếu pan bệnh gắn vehicleId của xe khác -> ẨN NGAY)
+    // 1. Kiểm tra bản ghi chính xác trong COMMON_FAULTS (ưu tiên khớp cả mã DTC lẫn tiêu đề)
     if (typeof COMMON_FAULTS !== 'undefined' && Array.isArray(COMMON_FAULTS)) {
       const dtcMatch = String(text || '').match(/\b([PBCU][0-9A-F]{4})\b/i);
-      const matchedFault = COMMON_FAULTS.find(function (f) {
+      const exactFault = COMMON_FAULTS.find(function (f) {
         if (!f) return false;
         const titleLow = String(f.title || '').toLowerCase();
         const sameDtc = dtcMatch && f.dtc && f.dtc.toLowerCase() === dtcMatch[1].toLowerCase();
-        const sameTitle = titleLow.length > 10 && low.indexOf(titleLow.slice(0, 26)) !== -1;
+        const sameTitle = titleLow.length > 8 && low.indexOf(titleLow.slice(0, 24)) !== -1;
         return sameDtc && sameTitle;
-      }) || (dtcMatch && COMMON_FAULTS.find(function (f) {
-        return f && f.vehicleId && f.dtc && f.dtc.toLowerCase() === dtcMatch[1].toLowerCase() && f.vehicleId !== vId;
-      }));
+      });
 
-      if (matchedFault) {
-        if (matchedFault.vehicleId && vId && matchedFault.vehicleId !== vId) return false;
-        if (matchedFault.powertrain === 'EV' && cat !== 'EV' && cat !== 'HYBRID') return false;
+      if (exactFault) {
+        // Nếu gắn riêng cho 1 vehicleId khác xe đang chọn -> ẨN
+        if (exactFault.vehicleId && vId && exactFault.vehicleId !== vId) return false;
+        // Nếu đã phân loại rõ powertrain
+        if (exactFault.powertrain === 'COMMON') return true;
+        if (exactFault.powertrain === 'EV') return cat === 'EV' || cat === 'HYBRID';
+        if (exactFault.powertrain === 'DIESEL') return cat === 'DIESEL';
+        if (exactFault.powertrain === 'ICE') {
+          if (cat !== 'ICE' && cat !== 'HYBRID') return false;
+          if (exactFault.turboOnly && profile && profile.isNaturallyAspirated) return false;
+          return true;
+        }
+      } else if (dtcMatch) {
+        const foreignCustom = COMMON_FAULTS.find(function (f) {
+          return f && f.vehicleId && f.dtc && f.dtc.toLowerCase() === dtcMatch[1].toLowerCase() && f.vehicleId !== vId;
+        });
+        if (foreignCustom && !COMMON_FAULTS.some(function (f) { return f && !f.vehicleId && f.dtc && f.dtc.toLowerCase() === dtcMatch[1].toLowerCase(); })) {
+          return false;
+        }
       }
     }
 
@@ -10722,11 +11489,11 @@ window.addEventListener('load', initApp);
       }
     }
 
-    // 3. Lọc chặt theo loại động cơ (EV / DIESEL / ICE / HYBRID)
+    // 3. Lọc chặt theo loại động cơ (EV / DIESEL / ICE / HYBRID) đối với các lỗi built-in chưa gắn tag powertrain
     if (cat === 'EV') {
       if (
-        /\b(p00\d\d|p01\d\d|p02\d\d|p03\d\d|p04\d\d|p050\d|p07\d\d|p08\d\d|p2002|p21\d\d|p0a8d)\b/.test(low) ||
-        /bugi|bô-bin|đánh lửa|phun xăng|nhiên liệu|\bgdi\b|d-4s|bướm ga|xupap|xu-páp|dầu động cơ|nhớt máy|turbo|intercooler|common rail|\bdpf\b|\begr\b|khí xả|ống xả|xúc tác|catalytic|lambda|cảm biến oxy|cảm biến maf|diesel|máy dầu|hộp số 8 cấp|hộp số 6 cấp|hộp số tự động|hộp số sàn|\bcvt\b|biến mô|ly hợp|i-stop|q-85|bỏ máy|misfire|nổ máy nguội|bắn trấu|muội than|kim phun|bơm xăng|lọc xăng|xích cam|trục cam|trục khuỷu|pít-tông|piston|nắp quy-lát|atf/.test(low)
+        /\b(p00\d\d|p01\d\d|p02\d\d|p03\d\d|p04\d\d|p050\d|p067\d|p07\d\d|p08\d\d|p2002|p20ee|p21\d\d|p0a8d)\b/.test(low) ||
+        /bugi|bô-bin|đánh lửa|phun xăng|nhiên liệu|\bgdi\b|d-4s|bướm ga|xupap|xu-páp|dầu động cơ|nhớt máy|turbo|intercooler|common rail|\bdpf\b|\begr\b|khí xả|ống xả|xúc tác|catalytic|lambda|cảm biến oxy|cảm biến maf|diesel|máy dầu|hộp số 8 cấp|hộp số 6 cấp|hộp số tự động|hộp số sàn|\bcvt\b|biến mô|ly hợp|i-stop|q-85|bỏ máy|misfire|nổ máy nguội|bắn trấu|muội than|kim phun|bơm xăng|lọc xăng|xích cam|trục cam|trục khuỷu|pít-tông|piston|nắp quy-lát|atf|van hằng nhiệt|hòa khí|òa ga/.test(low)
       ) {
         return false;
       }
@@ -10734,14 +11501,14 @@ window.addEventListener('load', initApp);
     }
 
     if (cat === 'DIESEL') {
-      if (/\b(p0aa6|p0a80|p0a7f|u0111)\b|pin hv|pin cao áp|sạc nhanh dc|xe điện|\bbev\b|biến tần inverter|bugi đánh lửa|bô-bin đánh lửa|phun xăng|\bgdi\b|d-4s|bắn trấu|i-stop/.test(low)) {
+      if (/\b(p0aa6|p0a80|p0a7f|p0a94|p0a78|p0d3e|u0111|b2aaa|p0171|p0420|p0300|p0507)\b|pin hv|pin cao áp|sạc nhanh dc|xe điện|\bbev\b|biến tần inverter|bộ sưởi ptc|resolver|bugi đánh lửa|bô-bin đánh lửa|phun xăng|\bgdi\b|d-4s|bắn trấu|i-stop|hòa khí quá nghèo|xúc tác 3 thành phần/.test(low)) {
         return false;
       }
       return true;
     }
 
     if (cat === 'ICE') {
-      if (/\b(p0aa6|p0a80|p0a7f|u0111)\b|pin hv|pin cao áp|sạc nhanh dc|xe điện|\bbev\b|biến tần inverter|diesel|common rail|\bdpf\b|adblue|bugi sấy/.test(low)) {
+      if (/\b(p0aa6|p0a80|p0a7f|p0a94|p0a78|p0d3e|u0111|b2aaa|p2002|p0401|p0087|p0671|p0201|p20ee)\b|pin hv|pin cao áp|sạc nhanh dc|xe điện|\bbev\b|biến tần inverter|bộ sưởi ptc|resolver|diesel|common rail|\bdpf\b|adblue|bugi sấy|máy dầu/.test(low)) {
         return false;
       }
       if (profile && profile.isNaturallyAspirated && /\bp0299\b|turbocharger|tăng áp turbo|áp suất tăng áp|cánh vgt/.test(low)) {
@@ -10751,7 +11518,7 @@ window.addEventListener('load', initApp);
     }
 
     if (cat === 'HYBRID') {
-      if (/diesel|common rail|\bdpf\b|adblue|bugi sấy/.test(low)) return false;
+      if (/\b(p2002|p0401|p0087|p0671|p0201|p20ee)\b|diesel|common rail|\bdpf\b|adblue|bugi sấy|máy dầu/.test(low)) return false;
       return true;
     }
 
@@ -10781,25 +11548,24 @@ window.addEventListener('load', initApp);
       }
     });
 
-    // Tìm toàn bộ thẻ/nút pan bệnh chứa mã lỗi DTC (Pxxxx/Cxxxx/Bxxxx/Uxxxx) ở cấp sâu nhất (không ẩn nhầm khung cha)
     const candidates = Array.from(root.querySelectorAll('button, article, li, tr, div')).filter(function (el) {
-      if (el.id === 'vehicleSpecificArchCard' || el.id === 'amVehicleSubTechBox' || el.id === 'amTechCutawayCard' || el.id === 'amCabinPhotoWrap' || el.id === 'amFaultFilterNotice') return false;
-      if (el.closest('#amTechCutawayCard, #amCabinPhotoWrap, #vehicleSpecificArchCard')) return false;
+      if (el.id === 'vehicleSpecificArchCard' || el.id === 'amVehicleSubTechBox' || el.id === 'amTechCutawayCard' || el.id === 'amCabinRealPhotoOverlay' || el.id === 'amFaultFilterNotice') return false;
+      if (el.closest('#amTechCutawayCard, #amCabinRealPhotoOverlay, #vehicleSpecificArchCard')) return false;
       if (el.querySelector('select, textarea')) return false;
       const cls = String(el.className || '');
       const isCardLike = el.tagName === 'BUTTON' || el.tagName === 'LI' || el.tagName === 'TR' || el.tagName === 'ARTICLE' || (/rounded-xl|rounded-2xl|rounded-3xl/.test(cls) && /border|shadow|cursor-pointer/.test(cls));
       if (!isCardLike) return false;
       const txt = (el.textContent || '').trim();
-      if (txt.length < 18 || txt.length > 1600) return false;
+      if (txt.length < 18 || txt.length > 1800) return false;
       return /\b[PBCU][0-9A-F]{4}\b/.test(txt);
     });
 
-    // Chỉ lấy phần tử cấp lá (không chứa phần tử ứng viên khác bên trong)
     const leafCards = candidates.filter(function (el) {
       return !candidates.some(function (other) { return other !== el && el.contains(other); });
     });
 
     let hiddenFaultCount = 0;
+    let visibleFaultCount = 0;
     const visibleFaultBtns = [];
     let activeFaultHidden = false;
 
@@ -10812,16 +11578,18 @@ window.addEventListener('load', initApp);
         if (isSubsystemButtonActive(card) || (card.className || '').indexOf('ring-2') !== -1) {
           activeFaultHidden = true;
         }
-      } else if (card.tagName === 'BUTTON' || /cursor-pointer/.test(card.className || '')) {
-        visibleFaultBtns.push(card);
+      } else {
+        visibleFaultCount++;
+        if (card.tagName === 'BUTTON' || /cursor-pointer/.test(card.className || '')) {
+          visibleFaultBtns.push(card);
+        }
       }
     });
 
-    // Thông báo gọn khi ở Mục 3/4 có pan bệnh của xe khác đã được lọc bỏ
     const existingNotice = document.getElementById('amFaultFilterNotice');
-    if (hiddenFaultCount > 0 && leafCards.length > 0 && leafCards[0].parentElement) {
+    if ((hiddenFaultCount > 0 || visibleFaultCount > 0) && leafCards.length > 0 && leafCards[0].parentElement) {
       const container = leafCards[0].parentElement;
-      const msg = '🛡️ Đã tự động lọc bỏ <b>' + hiddenFaultCount + '</b> mã lỗi của dòng xe/động cơ khác — chỉ hiển thị pan bệnh phù hợp với <b>' + escHtml((v && v.shortName) || 'xe đang chọn') + '</b>.';
+      const msg = '🛡️ <b>' + escHtml((v && v.shortName) || 'Xe đang chọn') + ' (' + escHtml(cat) + '):</b> Đang hiển thị <b>' + visibleFaultCount + '</b> pan bệnh thường gặp phù hợp (đã lọc bỏ <b>' + hiddenFaultCount + '</b> lỗi của dòng xe/động cơ khác).';
       if (!existingNotice) {
         const notice = document.createElement('div');
         notice.id = 'amFaultFilterNotice';
@@ -10874,7 +11642,7 @@ window.addEventListener('load', initApp);
     const observerTarget = document.getElementById('mainContent') || document.querySelector('main') || document.body;
     if (domMutationObserver) domMutationObserver.disconnect();
     try {
-      seedEvDefaultFaultsIfNeeded();
+      seedComprehensiveCommonFaults();
       const v = getActiveVehicleSafe();
       if (!v) return;
       const cat = detectPowertrainCategory(v);
@@ -10882,6 +11650,7 @@ window.addEventListener('load', initApp);
       ensureVehicleMaintenanceData(v, cat);
       applyModule0BCabinEnhancement(v, cat, profile);
       applyModule1SubsystemDomFilter(v, cat, profile);
+      applyModule2MaintenanceFilter(v, cat);
       applyFaultsAndDiagnosisFilter(v, cat, profile);
     } catch (e) {
       console.warn('Vehicle filter warn:', e);
@@ -10950,6 +11719,7 @@ window.addEventListener('load', initApp);
   injectCloudButton();
   attachHooksToOriginalApp();
   attachVehiclePersonalizationHooks();
+  seedComprehensiveCommonFaults();
   hydrateLocalCabinPhotos();
   if (document.readyState === 'complete') {
     window.initSupabaseCloud();
