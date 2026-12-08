@@ -9794,208 +9794,967 @@ window.addEventListener('load', initApp);
       }
     }
 
+    // 2B. Chèn / cập nhật Bản vẽ Cắt Kỹ thuật (Technical Cutaway CAD SVG) ngay dưới hộp công nghệ
+    upsertTechnicalCutawayBlueprint(techBox, detailCard, subCode, profile);
+
     // 3. Hiệu chỉnh các từ khóa hãng khác còn sót trong khung chi tiết bên trái & bảng bộ phận con bên phải
     const moduleSection = detailCard ? detailCard.parentElement : root;
     adaptMismatchedTechTermsInPanel(moduleSection || detailCard, subCode, profile);
   }
 
-  // Tạo thanh thông báo trạng thái đã lọc theo xe ở Mục 1
-  function upsertSystemFilterNotice(containerEl, v, cat, hiddenCount) {
-    if (!containerEl || !containerEl.parentNode) return;
-    let notice = document.getElementById('amVehicleFilterNotice');
-    if (hiddenCount <= 0) {
-      if (notice) notice.remove();
-      return;
-    }
-    if (!notice) {
-      notice = document.createElement('div');
-      notice.id = 'amVehicleFilterNotice';
-      containerEl.parentNode.insertBefore(notice, containerEl);
+  /* =========================================================================
+     8A. BẢN VẼ CẮT KỸ THUẬT (TECHNICAL CUTAWAY CAD SVG) CHO MỤC 1
+     ========================================================================= */
+  function buildTechnicalCutawaySvg(subCode, p) {
+    const major = String(subCode || '').split('.')[0];
+    const f = p.fields || {};
+    const defs =
+      '<defs>' +
+        '<pattern id="amGrid" width="24" height="24" patternUnits="userSpaceOnUse">' +
+          '<path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1e3a5f" stroke-width="0.6" opacity="0.45"/>' +
+        '</pattern>' +
+        '<pattern id="amHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+          '<line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" stroke-width="1.4" opacity="0.65"/>' +
+        '</pattern>' +
+        '<pattern id="amCopper" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">' +
+          '<line x1="0" y1="0" x2="0" y2="6" stroke="#f59e0b" stroke-width="2" opacity="0.8"/>' +
+        '</pattern>' +
+        '<linearGradient id="amSteel" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="#94a3b8"/><stop offset="50%" stop-color="#e2e8f0"/><stop offset="100%" stop-color="#64748b"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="amFlame" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0%" stop-color="#f97316" stop-opacity="0.85"/><stop offset="100%" stop-color="#ef4444" stop-opacity="0.15"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<rect width="800" height="360" rx="14" fill="#0b1526"/>' +
+      '<rect width="800" height="360" rx="14" fill="url(#amGrid)"/>' +
+      '<rect x="10" y="10" width="780" height="340" rx="10" fill="none" stroke="#38bdf8" stroke-width="1" stroke-dasharray="6 4" opacity="0.4"/>';
+
+    function pin(x, y, num, lx, ly, label) {
+      return (
+        '<line x1="' + x + '" y1="' + y + '" x2="' + lx + '" y2="' + ly + '" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3 2"/>' +
+        '<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="#38bdf8"/>' +
+        '<circle cx="' + lx + '" cy="' + ly + '" r="11" fill="#0284c7" stroke="#e0f2fe" stroke-width="1.5"/>' +
+        '<text x="' + lx + '" y="' + (ly + 4) + '" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">' + num + '</text>' +
+        (label ? '<text x="' + (lx + (lx > 420 ? 16 : -16)) + '" y="' + (ly + 4) + '" text-anchor="' + (lx > 420 ? 'start' : 'end') + '" font-size="11" font-weight="600" fill="#e2e8f0">' + escHtml(label) + '</text>' : '')
+      );
     }
 
-    const meta = {
-      EV: {
-        cls: 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200',
-        desc: '⚡ <b>Xe Thuần Điện (BEV)</b> — Đã tự động ẩn <b>' + hiddenCount + '</b> hệ thống động cơ nhiệt/nhiên liệu không tồn tại trên ' + escHtml((v && v.shortName) || 'xe điện') + '.'
-      },
-      DIESEL: {
-        cls: 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200',
-        desc: '🛢️ <b>Động cơ Dầu Diesel</b> — Đã tự động ẩn <b>' + hiddenCount + '</b> hệ thống không có trên máy dầu (Phun xăng, Đánh lửa bugi, Thuần điện BEV).'
-      },
-      HYBRID: {
-        cls: 'bg-cyan-50 dark:bg-cyan-950/50 border-cyan-200 dark:border-cyan-800 text-cyan-900 dark:text-cyan-200',
-        desc: '🔋 <b>Xe Lai Xăng - Điện (Hybrid)</b> — Đã tự động ẩn <b>' + hiddenCount + '</b> hệ thống Diesel không thuộc cấu hình xe này.'
-      },
-      ICE: {
-        cls: 'bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-200',
-        desc: '⛽ <b>Động cơ Xăng (ICE)</b> — Đã chuẩn hóa đề mục chung, ẩn <b>' + hiddenCount + '</b> hệ thống Thuần điện & Diesel và tự động hiển thị đúng công nghệ của ' + escHtml((v && v.shortName) || 'xe này') + '.'
+    // 1.1 Cơ cấu Trục khuỷu – Thanh truyền – Pít-tông
+    if (subCode === '1.1') {
+      return {
+        title: 'Mặt cắt dọc Xi-lanh • Pít-tông – Thanh truyền – Trục khuỷu',
+        subtitle: 'Tỷ số nén: ' + (f.compression || 'Chuẩn hãng') + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<rect x="285" y="55" width="230" height="190" fill="url(#amHatch)" stroke="#94a3b8" stroke-width="2"/>' +
+          '<rect x="315" y="65" width="170" height="180" fill="#0f172a" stroke="#cbd5e1" stroke-width="2"/>' +
+          '<rect x="317" y="67" width="166" height="46" fill="url(#amFlame)"/>' +
+          '<rect x="319" y="113" width="162" height="62" rx="6" fill="url(#amSteel)" stroke="#334155" stroke-width="2"/>' +
+          '<line x1="319" y1="124" x2="481" y2="124" stroke="#0f172a" stroke-width="3"/>' +
+          '<line x1="319" y1="133" x2="481" y2="133" stroke="#0f172a" stroke-width="3"/>' +
+          '<line x1="319" y1="142" x2="481" y2="142" stroke="#eab308" stroke-width="3"/>' +
+          '<circle cx="400" cy="154" r="11" fill="#1e293b" stroke="#f8fafc" stroke-width="2"/>' +
+          '<polygon points="389,162 411,162 426,258 394,258" fill="url(#amSteel)" stroke="#334155" stroke-width="2"/>' +
+          '<circle cx="410" cy="264" r="24" fill="#334155" stroke="#cbd5e1" stroke-width="2.5"/>' +
+          '<circle cx="410" cy="264" r="12" fill="#0284c7" stroke="#e0f2fe" stroke-width="1.5"/>' +
+          '<path d="M350,275 A56,56 0 1,0 462,275 L438,255 L374,255 Z" fill="#475569" stroke="#94a3b8" stroke-width="2"/>' +
+          '<path d="M275,245 L275,325 Q400,342 525,325 L525,245" fill="none" stroke="#eab308" stroke-width="2.5"/>' +
+          '<path d="M278,305 Q400,318 522,305 L522,324 Q400,338 278,324 Z" fill="#eab308" opacity="0.28"/>' +
+          pin(395, 88, 1, 215, 76, 'Buồng đốt & Đỉnh pít-tông') +
+          pin(322, 130, 2, 215, 132, 'Xéc-măng khí & Xéc-măng dầu') +
+          pin(300, 185, 3, 215, 192, 'Áo nước làm mát thân máy') +
+          pin(400, 154, 4, 585, 118, 'Chốt pít-tông (Piston Pin)') +
+          pin(412, 215, 5, 585, 198, 'Thanh truyền (Con-rod)') +
+          pin(410, 278, 6, 585, 280, 'Trục khuỷu & Đối trọng') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Buồng đốt & Pít-tông hợp kim nhôm', desc: 'Chịu áp suất cháy & nhiệt độ cao, tỉ số nén ' + (f.compression || 'chuẩn') + '.' },
+          { num: 2, name: 'Bộ 3 vòng Xéc-măng (2 khí + 1 dầu)', desc: 'Làm kín buồng đốt, tản nhiệt và gạt dầu thành xi-lanh.' },
+          { num: 3, name: 'Thân máy & Áo nước làm mát', desc: 'Đúc hợp kim nhôm/gang có rãnh tuần hoàn dung dịch làm mát.' },
+          { num: 4, name: 'Chốt pít-tông (Piston Pin)', desc: 'Khớp bản lề nối pít-tông với đầu nhỏ thanh truyền.' },
+          { num: 5, name: 'Thanh truyền thép rèn', desc: 'Biến chuyển động tịnh tiến của pít-tông thành quay.' },
+          { num: 6, name: 'Trục khuỷu, Cổ biên & Đối trọng', desc: 'Truyền mô-men xoắn ' + (f.torque || '') + ' tới bánh đà & hộp số.' }
+        ]
+      };
+    }
+
+    // 1.2 Cơ cấu Phân phối khí & Điều khiển Van biến thiên
+    if (subCode === '1.2') {
+      return {
+        title: 'Mặt cắt Nắp quy-lát DOHC & Điều khiển Pha cam (' + p.valveShortTag + ')',
+        subtitle: p.valveTechName + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<rect x="210" y="55" width="380" height="170" rx="10" fill="url(#amHatch)" stroke="#94a3b8" stroke-width="2"/>' +
+          '<rect x="230" y="75" width="340" height="130" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>' +
+          '<circle cx="315" cy="112" r="30" fill="#1e293b" stroke="#38bdf8" stroke-width="3"/>' +
+          '<circle cx="315" cy="112" r="14" fill="#0284c7"/>' +
+          '<text x="315" y="116" text-anchor="middle" font-size="9" font-weight="bold" fill="#fff">IN</text>' +
+          '<circle cx="485" cy="112" r="30" fill="#1e293b" stroke="#f97316" stroke-width="3"/>' +
+          '<circle cx="485" cy="112" r="14" fill="#ea580c"/>' +
+          '<text x="485" y="116" text-anchor="middle" font-size="9" font-weight="bold" fill="#fff">EX</text>' +
+          '<path d="M292,135 Q400,260 508,135" fill="none" stroke="#eab308" stroke-width="3" stroke-dasharray="6 3"/>' +
+          '<line x1="335" y1="150" x2="365" y2="255" stroke="#38bdf8" stroke-width="6"/>' +
+          '<ellipse cx="368" cy="260" rx="22" ry="6" fill="#38bdf8" transform="rotate(-16 368 260)"/>' +
+          '<line x1="465" y1="150" x2="435" y2="255" stroke="#ef4444" stroke-width="6"/>' +
+          '<ellipse cx="432" cy="260" rx="22" ry="6" fill="#ef4444" transform="rotate(16 432 260)"/>' +
+          '<path d="M220,240 Q400,295 580,240 L580,320 L220,320 Z" fill="#1e293b" stroke="#64748b" stroke-width="2"/>' +
+          '<rect x="325" y="290" width="150" height="30" fill="url(#amSteel)" stroke="#334155"/>' +
+          '<rect x="250" y="42" width="46" height="22" rx="4" fill="#0284c7" stroke="#bae6fd"/>' +
+          pin(315, 92, 1, 185, 88, 'Bộ chấp hành ' + p.valveShortTag) +
+          pin(273, 52, 2, 185, 48, 'Van dầu OCV / Mô-tơ pha cam') +
+          pin(350, 200, 3, 185, 205, 'Xu-páp Nạp & Lò xo van') +
+          pin(485, 92, 4, 615, 88, 'Trục cam Xả DOHC') +
+          pin(450, 200, 5, 615, 205, 'Xu-páp Xả chịu nhiệt') +
+          pin(400, 202, 6, 615, 280, 'Xích cam & Bộ tăng xích') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Bộ biến thiên pha cam (' + p.valveShortTag + ')', desc: 'Xoay sớm/muộn góc mở xupap theo tải & tua máy.' },
+          { num: 2, name: 'Van điều khiển dầu OCV / Mô-tơ điện', desc: 'Nhận xung PWM từ ECU để điều khiển chính xác góc pha.' },
+          { num: 3, name: 'Xu-páp nạp, Con đội & Lò xo', desc: 'Đóng kín cửa nạp, chống hiện tượng nhảy xupap ở tua cao.' },
+          { num: 4, name: 'Trục cam xả (Exhaust Camshaft)', desc: 'Mở cửa xả đẩy khí cháy ra cổ góp xả đúng thời điểm.' },
+          { num: 5, name: 'Xu-páp xả hợp kim chịu nhiệt', desc: 'Chịu luồng khí xả 700–900°C, tản nhiệt qua đế xupap.' },
+          { num: 6, name: 'Xích / Đai dẫn động cam đồng bộ', desc: 'Đồng bộ tỷ số truyền 2:1 giữa trục khuỷu và trục cam.' }
+        ]
+      };
+    }
+
+    // 1.3 Nhiên liệu Xăng (Tự đổi bản vẽ theo D-4S / GDI / MPI)
+    if (subCode === '1.3') {
+      const isD4S = /d-4s/i.test(p.fuelShortTag);
+      const isMPI = /mpi|pfi/i.test(p.fuelShortTag);
+      return {
+        title: 'Mặt cắt Hệ thống Phun xăng: ' + p.fuelShortTag,
+        subtitle: p.fuelTechName + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<rect x="70" y="210" width="120" height="90" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>' +
+          '<rect x="74" y="245" width="112" height="51" rx="8" fill="#0284c7" opacity="0.4"/>' +
+          '<rect x="115" y="232" width="30" height="54" rx="4" fill="#38bdf8"/>' +
+          '<path d="M130,232 L130,115 L315,115" fill="none" stroke="#38bdf8" stroke-width="4"/>' +
+          (!isMPI ? '<rect x="305" y="88" width="58" height="52" rx="8" fill="#f59e0b" stroke="#fef3c7" stroke-width="2"/><text x="334" y="118" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">HPFP</text>' : '') +
+          '<rect x="395" y="102" width="180" height="22" rx="8" fill="url(#amSteel)" stroke="#f97316" stroke-width="2"/>' +
+          '<rect x="420" y="175" width="150" height="135" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5"/>' +
+          '<rect x="424" y="255" width="142" height="48" rx="4" fill="url(#amSteel)"/>' +
+          (!isMPI ? '<rect x="488" y="132" width="14" height="52" fill="#f97316"/><polygon points="495,184 468,238 522,238" fill="#f97316" opacity="0.45"/>' : '') +
+          (isD4S || isMPI ? '<path d="M320,195 L422,212 L422,240 L320,225 Z" fill="#1e3a5f" stroke="#38bdf8" stroke-width="2"/><rect x="366" y="160" width="12" height="44" transform="rotate(24 372 182)" fill="#38bdf8"/><polygon points="376,204 416,225 404,238" fill="#38bdf8" opacity="0.5"/>' : '') +
+          pin(130, 258, 1, 130, 330, 'Bơm xăng thấp áp trong bình (3–4 bar)') +
+          pin(isMPI ? 372 : 334, isMPI ? 175 : 108, 2, 235, 68, isMPI ? 'Kim phun đường ống nạp MPI' : 'Bơm cao áp GDI (150–350 bar)') +
+          pin(485, 112, 3, 620, 82, 'Ống phân phối (Fuel Rail) & Cảm biến áp') +
+          pin(isMPI ? 395 : 495, isMPI ? 222 : 196, 4, 620, 175, isD4S ? 'Kim phun kép GDI + PFI (D-4S)' : (isMPI ? 'Tia xăng phun trước xupap nạp' : 'Kim phun cao áp trực tiếp buồng đốt')) +
+          pin(495, 276, 5, 620, 275, 'Đỉnh pít-tông tạo xoáy hòa khí') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Bơm nhiên liệu thấp áp & Lọc xăng', desc: 'Đẩy xăng từ thùng chứa lên khoang máy ổn định 3,0–4,0 bar.' },
+          { num: 2, name: isMPI ? 'Cổ góp nạp & Kim phun MPI' : 'Bơm nhiên liệu cao áp (HPFP)', desc: isMPI ? 'Phun xăng trực tiếp vào lưng xupap nạp giúp sạch muội than.' : 'Dẫn động bằng cam nén áp suất xăng lên 150–350 bar.' },
+          { num: 3, name: 'Ống Rail & Cảm biến áp suất', desc: 'Cung cấp tín hiệu hồi tiếp về ECU điều chỉnh lưu lượng phun.' },
+          { num: 4, name: p.fuelShortTag, desc: p.fuelDesc },
+          { num: 5, name: 'Buồng đốt & Đỉnh pít-tông', desc: 'Tạo hòa khí đồng nhất, hạn chế kích nổ tối đa.' }
+        ]
+      };
+    }
+
+    // 1.7 Nạp khí & Xử lý Khí xả (Tự phân tách Turbo/Bi-Turbo vs Hút khí tự nhiên NA)
+    if (subCode === '1.7') {
+      if (p.isNaturallyAspirated) {
+        return {
+          title: 'Mặt cắt Hệ thống Nạp Khí Tự Nhiên (NA – KHÔNG Turbo) & Xử lý Khí xả',
+          subtitle: p.intakeTechName + ' • ' + p.shortName,
+          svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+            '<rect x="65" y="105" width="90" height="80" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>' +
+            '<line x1="85" y1="110" x2="85" y2="180" stroke="#bae6fd" stroke-width="2" stroke-dasharray="4 3"/>' +
+            '<path d="M155,145 L255,145" stroke="#38bdf8" stroke-width="14" fill="none"/>' +
+            '<circle cx="265" cy="145" r="22" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/>' +
+            '<line x1="252" y1="133" x2="278" y2="157" stroke="#eab308" stroke-width="4"/>' +
+            '<path d="M287,145 Q340,145 360,180 L360,210" stroke="#38bdf8" stroke-width="16" fill="none"/>' +
+            '<rect x="345" y="195" width="120" height="105" rx="8" fill="url(#amHatch)" stroke="#cbd5e1" stroke-width="2"/>' +
+            '<text x="405" y="252" text-anchor="middle" font-size="13" font-weight="bold" fill="#f8fafc">ĐỘNG CƠ NA</text>' +
+            '<path d="M465,225 Q525,225 545,175 L615,175" stroke="#ef4444" stroke-width="14" fill="none"/>' +
+            '<rect x="605" y="148" width="115" height="54" rx="14" fill="#450a0a" stroke="#f97316" stroke-width="2.5"/>' +
+            '<path d="M622,160 L702,160 M622,175 L702,175 M622,190 L702,190" stroke="#fb923c" stroke-width="2" stroke-dasharray="5 3"/>' +
+            pin(110, 145, 1, 110, 62, 'Bầu lọc gió & Cảm biến MAF') +
+            pin(265, 145, 2, 265, 62, 'Bướm ga điện tử (ETC)') +
+            pin(345, 168, 3, 415, 78, 'Cổ góp nạp khí tự nhiên (Không Turbo)') +
+            pin(525, 205, 4, 535, 295, 'Cổ góp xả tối ưu (4-2-1 / 4-1)') +
+            pin(660, 175, 5, 660, 78, 'Bộ xúc tác 3 thành phần (TWC) & O2') +
+          '</svg>',
+          legend: [
+            { num: 1, name: 'Bầu lọc gió & Cảm biến MAF/IAT', desc: 'Lọc bụi mịn và đo lưu lượng khối khí nạp thực tế về ECU.' },
+            { num: 2, name: 'Cụm bướm ga điện tử (Drive-by-Wire)', desc: 'Điều chỉnh lượng khí nạp theo tín hiệu cảm biến chân ga.' },
+            { num: 3, name: 'Cổ góp nạp cộng hưởng (Hút khí tự nhiên)', desc: 'Không có cụm tăng áp Turbo — độ bền cơ khí cao, phản hồi ga mượt.' },
+            { num: 4, name: 'Cổ góp xả tối ưu dòng khí', desc: 'Giảm áp suất ngược, hạn chế khí sót nóng trong buồng đốt.' },
+            { num: 5, name: 'Bộ xúc tác TWC & 2 Cảm biến Oxy', desc: 'Khử khí độc CO, HC, NOx đạt chuẩn khí thải đăng kiểm.' }
+          ]
+        };
       }
+      return {
+        title: 'Mặt cắt Cụm Tăng áp Turbocharger • Intercooler • Xử lý Khí thải',
+        subtitle: p.intakeTechName + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<circle cx="290" cy="145" r="52" fill="#0c4a6e" stroke="#38bdf8" stroke-width="3"/>' +
+          '<circle cx="290" cy="145" r="22" fill="#38bdf8" opacity="0.7"/>' +
+          '<circle cx="490" cy="145" r="52" fill="#7c2d12" stroke="#ef4444" stroke-width="3"/>' +
+          '<circle cx="490" cy="145" r="22" fill="#f97316" opacity="0.8"/>' +
+          '<rect x="312" y="137" width="156" height="16" fill="url(#amSteel)" stroke="#eab308" stroke-width="2"/>' +
+          '<rect x="345" y="122" width="90" height="46" rx="8" fill="url(#amHatch)" stroke="#94a3b8" stroke-width="2"/>' +
+          '<rect x="115" y="235" width="165" height="65" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/>' +
+          '<path d="M130,252 L265,252 M130,268 L265,268 M130,284 L265,284" stroke="#38bdf8" stroke-width="2"/>' +
+          '<path d="M290,197 L290,268 L280,268" stroke="#38bdf8" stroke-width="6" fill="none"/>' +
+          '<rect x="550" y="235" width="165" height="65" rx="12" fill="#450a0a" stroke="#f97316" stroke-width="2.5"/>' +
+          '<path d="M490,197 L490,268 L550,268" stroke="#ef4444" stroke-width="6" fill="none"/>' +
+          pin(290, 118, 1, 160, 72, 'Cánh nén khí nạp (Compressor)') +
+          pin(390, 145, 2, 390, 62, 'Trục đồng tâm & Bạc bôi trơn dầu') +
+          pin(490, 118, 3, 630, 72, 'Tua-bin khí xả & Cánh VGT/Wastegate') +
+          pin(198, 268, 4, 198, 330, 'Két làm mát khí nạp (Intercooler)') +
+          pin(632, 268, 5, 632, 330, p.cat === 'DIESEL' ? 'Van EGR & Bầu lọc muội DPF' : 'Bộ xúc tác khí xả TWC') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Bánh nén khí nạp (Compressor Wheel)', desc: 'Nén không khí tăng áp suất nạp vào động cơ (0,8 – 2,2 bar).' },
+          { num: 2, name: 'Trục tua-bin & Đường dầu bôi trơn', desc: 'Quay tới 150.000–220.000 v/p, yêu cầu dầu nhớt sạch & chuẩn độ nhớt.' },
+          { num: 3, name: 'Bánh tua-bin khí xả & Wastegate/VGT', desc: 'Tận dụng năng lượng khí xả, điều tiết áp suất tăng áp tránh quá áp.' },
+          { num: 4, name: 'Két làm mát khí nạp (Intercooler)', desc: 'Hạ nhiệt khí nén giúp tăng mật độ oxy và chống kích nổ.' },
+          { num: 5, name: p.cat === 'DIESEL' ? 'Hệ thống EGR & Bầu lọc DPF' : 'Bộ xúc tác 3 thành phần TWC', desc: 'Giảm khí thải NOx và muội hạt đạt tiêu chuẩn Euro 5.' }
+        ]
+      };
+    }
+
+    // 1.8 Hệ thống Động lực Xe điện BEV (Pin HV - Inverter - Motor PMSM)
+    if (subCode === '1.8' || p.cat === 'EV') {
+      return {
+        title: 'Bản vẽ Cắt X-Ray Hệ thống Động lực Xe Thuần Điện (BEV)',
+        subtitle: (f.engine || 'Mô-tơ điện PMSM') + (f.fuelOrBatteryCap ? ' • ' + f.fuelOrBatteryCap : '') + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<rect x="70" y="210" width="330" height="86" rx="10" fill="#0f291e" stroke="#10b981" stroke-width="2.5"/>' +
+          '<rect x="85" y="224" width="48" height="44" rx="4" fill="#059669"/><rect x="142" y="224" width="48" height="44" rx="4" fill="#059669"/>' +
+          '<rect x="199" y="224" width="48" height="44" rx="4" fill="#059669"/><rect x="256" y="224" width="48" height="44" rx="4" fill="#059669"/>' +
+          '<rect x="313" y="224" width="72" height="44" rx="4" fill="#047857" stroke="#34d399"/>' +
+          '<rect x="85" y="276" width="300" height="10" rx="4" fill="#06b6d4" opacity="0.8"/>' +
+          '<path d="M350,210 L350,130 L435,130" stroke="#f97316" stroke-width="7" fill="none"/>' +
+          '<rect x="435" y="88" width="120" height="82" rx="10" fill="#1e293b" stroke="#f97316" stroke-width="2.5"/>' +
+          '<text x="495" y="124" text-anchor="middle" font-size="12" font-weight="bold" fill="#fb923c">INVERTER</text>' +
+          '<text x="495" y="142" text-anchor="middle" font-size="10" fill="#94a3b8">DC → AC 3 Pha</text>' +
+          '<path d="M555,112 L615,112 M555,130 L615,130 M555,148 L615,148" stroke="#f59e0b" stroke-width="3.5"/>' +
+          '<circle cx="670" cy="140" r="56" fill="#0f172a" stroke="#94a3b8" stroke-width="3"/>' +
+          '<circle cx="670" cy="140" r="44" fill="url(#amCopper)" stroke="#f59e0b" stroke-width="2"/>' +
+          '<circle cx="670" cy="140" r="24" fill="url(#amSteel)" stroke="#38bdf8" stroke-width="2.5"/>' +
+          '<circle cx="670" cy="140" r="8" fill="#0284c7"/>' +
+          '<rect x="615" y="225" width="110" height="65" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>' +
+          '<circle cx="650" cy="258" r="18" fill="none" stroke="#cbd5e1" stroke-width="4" stroke-dasharray="6 4"/>' +
+          '<circle cx="690" cy="258" r="24" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="7 4"/>' +
+          '<line x1="670" y1="196" x2="670" y2="232" stroke="#cbd5e1" stroke-width="5"/>' +
+          '<rect x="70" y="96" width="135" height="58" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>' +
+          '<text x="138" y="122" text-anchor="middle" font-size="11" font-weight="bold" fill="#38bdf8">OBC & DC-DC</text>' +
+          '<text x="138" y="138" text-anchor="middle" font-size="9" fill="#94a3b8">Sạc AC / Hạ áp 12V</text>' +
+          '<path d="M138,154 L138,210" stroke="#f97316" stroke-width="4" stroke-dasharray="5 3"/>' +
+          pin(200, 248, 1, 200, 326, 'Bộ Pin Cao Áp (HV Battery & Tấm làm mát)') +
+          pin(138, 112, 2, 138, 56, 'Bộ sạc tích hợp OBC & Chuyển đổi DC-DC 12V') +
+          pin(385, 130, 3, 330, 56, 'Cáp cao áp màu cam (400V–800V DC)') +
+          pin(495, 102, 4, 520, 48, 'Biến tần Inverter IGBT/SiC') +
+          pin(670, 104, 5, 670, 48, 'Mô-tơ điện PMSM (Stator đồng + Rotor nam châm)') +
+          pin(670, 265, 6, 615, 326, 'Hộp giảm tốc đơn cấp & Vi sai') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Khối Pin Cao Áp (HV Battery + BMS)', desc: 'Các mô-đun cell pin gắn trên tấm làm mát dung dịch điện môi thấp.' },
+          { num: 2, name: 'Bộ sạc OBC & Bộ chuyển đổi DC-DC', desc: 'Chuyển điện xoay chiều AC thành DC nạp pin HV và hạ áp nuôi hệ 12V.' },
+          { num: 3, name: 'Đường dây Cao Áp màu Cam & Cầu chì MSD', desc: 'Dẫn điện áp 400V–800V DC; tuyệt đối ngắt MSD trước khi sửa chữa.' },
+          { num: 4, name: 'Bộ Biến tần (Inverter IGBT/SiC)', desc: 'Nghịch lưu DC thành AC 3 pha điều khiển tốc độ mô-tơ & phanh tái sinh.' },
+          { num: 5, name: 'Mô-tơ điện đồng bộ nam châm vĩnh cửu (PMSM)', desc: 'Sinh mô-men xoắn tức thời ' + (f.torque || '') + ' & công suất ' + (f.power || '') + '.' },
+          { num: 6, name: 'Hộp giảm tốc đơn cấp (Single-Speed)', desc: 'Không có ly hợp hay hộp số nhiều cấp như xe động cơ nhiệt.' }
+        ]
+      };
+    }
+
+    // 1.9 Diesel Common Rail
+    if (subCode === '1.9') {
+      return {
+        title: 'Mặt cắt Hệ thống Phun Dầu Điện Tử Common Rail & Bugi Sấy',
+        subtitle: p.dieselTechName + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<rect x="65" y="185" width="95" height="90" rx="8" fill="#1e293b" stroke="#eab308" stroke-width="2"/>' +
+          '<text x="112" y="234" text-anchor="middle" font-size="11" font-weight="bold" fill="#facc15">Lọc tách nước</text>' +
+          '<rect x="215" y="110" width="96" height="82" rx="10" fill="#422006" stroke="#f59e0b" stroke-width="2.5"/>' +
+          '<text x="263" y="148" text-anchor="middle" font-size="11" font-weight="bold" fill="#fbbf24">BƠM CAO ÁP</text>' +
+          '<text x="263" y="164" text-anchor="middle" font-size="9" fill="#fde68a">1.800–2.500 bar</text>' +
+          '<path d="M160,215 L215,165" stroke="#eab308" stroke-width="4" fill="none"/>' +
+          '<path d="M311,132 L380,132" stroke="#ef4444" stroke-width="5"/>' +
+          '<rect x="380" y="118" width="215" height="28" rx="12" fill="url(#amSteel)" stroke="#ef4444" stroke-width="2.5"/>' +
+          '<text x="488" y="136" text-anchor="middle" font-size="10" font-weight="bold" fill="#0f172a">ỐNG COMMON RAIL</text>' +
+          '<rect x="435" y="195" width="160" height="125" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5"/>' +
+          '<path d="M442,265 L490,265 Q515,292 540,265 L588,265 L588,312 L442,312 Z" fill="url(#amSteel)"/>' +
+          '<rect x="508" y="146" width="14" height="62" fill="#ef4444"/>' +
+          '<polygon points="515,208 468,260 562,260" fill="#f97316" opacity="0.45"/>' +
+          '<line x1="562" y1="180" x2="540" y2="225" stroke="#facc15" stroke-width="5"/>' +
+          '<circle cx="538" cy="228" r="6" fill="#fef08a"/>' +
+          pin(112, 200, 1, 112, 72, 'Lọc dầu Diesel tách nước') +
+          pin(263, 120, 2, 263, 55, 'Bơm cao áp + Van điều áp SCV') +
+          pin(475, 118, 3, 475, 55, 'Ống phân phối Common Rail & Cảm biến áp') +
+          pin(515, 195, 4, 655, 145, 'Kim phun Piezo/Solenoid đa tia') +
+          pin(552, 200, 5, 655, 222, 'Bugi sấy (Glow Plug – không đánh lửa)') +
+          pin(515, 282, 6, 655, 295, 'Buồng đốt lõm đỉnh pít-tông Diesel') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Cụm lọc nhiên liệu & Tách nước', desc: 'Bảo vệ bơm cao áp và kim phun khỏi tạp chất và hơi nước.' },
+          { num: 2, name: 'Bơm cao áp Common Rail', desc: 'Nén dầu Diesel lên 1.800–2.500 bar độc lập với vòng tua máy.' },
+          { num: 3, name: 'Ống tích áp Common Rail', desc: 'Giữ áp suất cao đồng đều cho tất cả xi-lanh qua van điều áp.' },
+          { num: 4, name: 'Kim phun điện tử Piezo/Solenoid', desc: 'Phun nhiều lần trong 1 chu trình (phun mồi – chính – sau) giảm gõ máy.' },
+          { num: 5, name: 'Bugi sấy (Glow Plug)', desc: 'Làm nóng không khí buồng đốt (~1.000°C) hỗ trợ khởi động nguội.' },
+          { num: 6, name: 'Pít-tông đỉnh lõm tạo xoáy', desc: 'Tự bốc cháy nhiên liệu nhờ áp suất & nhiệt độ nén cao.' }
+        ]
+      };
+    }
+
+    // 2.x Truyền lực & Hộp số
+    if (major === '2') {
+      return {
+        title: 'Mặt cắt Hệ thống Truyền lực & Hộp số: ' + (f.transmission || p.shortName),
+        subtitle: 'Bố trí ' + f.layoutCode + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<rect x="120" y="95" width="560" height="175" rx="22" fill="url(#amHatch)" stroke="#94a3b8" stroke-width="2.5"/>' +
+          '<rect x="145" y="115" width="510" height="135" rx="14" fill="#0f172a" stroke="#475569" stroke-width="2"/>' +
+          '<ellipse cx="215" cy="182" rx="46" ry="52" fill="#1e3a5f" stroke="#38bdf8" stroke-width="3"/>' +
+          '<ellipse cx="215" cy="182" rx="26" ry="32" fill="#0284c7" opacity="0.5"/>' +
+          '<line x1="150" y1="182" x2="645" y2="182" stroke="url(#amSteel)" stroke-width="10"/>' +
+          '<rect x="305" y="132" width="32" height="100" rx="4" fill="#64748b" stroke="#e2e8f0" stroke-width="2"/>' +
+          '<rect x="365" y="122" width="44" height="120" rx="4" fill="#0284c7" stroke="#bae6fd" stroke-width="2"/>' +
+          '<rect x="440" y="136" width="36" height="92" rx="4" fill="#f59e0b" stroke="#fef3c7" stroke-width="2"/>' +
+          '<circle cx="570" cy="182" r="44" fill="#334155" stroke="#38bdf8" stroke-width="3" stroke-dasharray="8 4"/>' +
+          '<circle cx="570" cy="182" r="18" fill="#0f172a" stroke="#f8fafc" stroke-width="2"/>' +
+          pin(215, 140, 1, 215, 58, 'Biến mô thủy lực & Ly hợp khóa') +
+          pin(321, 145, 2, 345, 58, 'Bộ ly hợp nhiều đĩa ướt') +
+          pin(387, 130, 3, 470, 58, 'Bộ bánh răng hành tinh / Puly') +
+          pin(458, 228, 4, 395, 315, 'Thân van thủy lực & Solenoid (TCU)') +
+          pin(570, 215, 5, 610, 315, 'Cụm vi sai & Bán trục dẫn động') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Biến mô thủy lực / Khớp nối đầu vào', desc: 'Khuếch đại mô-men khởi hành và khóa cứng giảm trượt ở tốc độ cao.' },
+          { num: 2, name: 'Cụm ly hợp & Phanh dải thủy lực', desc: 'Đóng ngắt êm ái các cấp số theo lệnh áp suất dầu từ TCU.' },
+          { num: 3, name: 'Cụm bánh răng hành tinh / Truyền động', desc: 'Thay đổi tỷ số truyền phù hợp tốc độ và tải trọng xe.' },
+          { num: 4, name: 'Thân van điều khiển (Valve Body) & TCU', desc: 'Bộ não thủy lực – điện tử phân phối dầu ATF chính xác.' },
+          { num: 5, name: 'Bộ vi sai & Bán trục truyền lực', desc: 'Phân bổ mô-men ra 2 bánh chủ động (' + f.layoutCode + ').' }
+        ]
+      };
+    }
+
+    // 3.x Khung gầm - Treo & Lái
+    if (major === '3') {
+      return {
+        title: 'Mặt cắt Hệ thống Treo MacPherson / Đa liên kết & Thước lái Điện EPS',
+        subtitle: (f.chassis || 'Treo độc lập & Lái trợ lực điện EPS') + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<rect x="195" y="65" width="76" height="18" rx="4" fill="#475569" stroke="#cbd5e1" stroke-width="2"/>' +
+          '<rect x="223" y="83" width="20" height="165" fill="url(#amSteel)" stroke="#334155" stroke-width="1.5"/>' +
+          '<path d="M198,95 L268,112 L198,129 L268,146 L198,163 L268,180 L198,197" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linejoin="round"/>' +
+          '<rect x="210" y="165" width="46" height="95" rx="6" fill="#1e293b" stroke="#f59e0b" stroke-width="2.5"/>' +
+          '<polygon points="210,260 256,260 280,295 190,295" fill="#334155" stroke="#94a3b8" stroke-width="2"/>' +
+          '<path d="M268,288 L435,288" stroke="#cbd5e1" stroke-width="12" stroke-linecap="round"/>' +
+          '<rect x="440" y="195" width="245" height="34" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>' +
+          '<line x1="390" y1="212" x2="730" y2="212" stroke="url(#amSteel)" stroke-width="8"/>' +
+          '<rect x="520" y="148" width="78" height="44" rx="8" fill="#0284c7" stroke="#bae6fd" stroke-width="2"/>' +
+          '<text x="559" y="174" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">MOTOR EPS</text>' +
+          pin(233, 74, 1, 130, 62, 'Bát bèo & Vòng bi giảm xóc') +
+          pin(265, 132, 2, 365, 92, 'Lò xo trụ đàn hồi') +
+          pin(233, 212, 3, 130, 212, 'Ống giảm chấn thủy lực 2 ống') +
+          pin(350, 288, 4, 350, 330, 'Càng chữ A & Rô-tuyn trụ đứng') +
+          pin(559, 165, 5, 650, 82, 'Mô-tơ trợ lực lái điện EPS & Cảm biến mô-men') +
+          pin(610, 212, 6, 620, 315, 'Thước lái thanh răng – bánh răng & Rô-tuyn lái') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Bát bèo cao su & Vòng bi xoay', desc: 'Cách âm gầm và cho phép trụ giảm xóc xoay theo góc đánh lái.' },
+          { num: 2, name: 'Lò xo đàn hồi chịu tải', desc: 'Nâng đỡ trọng lượng thân xe và hấp thụ xung lực mặt đường.' },
+          { num: 3, name: 'Giảm chấn thủy lực (Ty phuộc)', desc: 'Dập tắt nhanh dao động lò xo qua các van tiết lưu dầu.' },
+          { num: 4, name: 'Càng điều khiển & Rô-tuyn đứng', desc: 'Định vị góc Camber/Caster và giữ ổn định bánh xe.' },
+          { num: 5, name: 'Mô-tơ trợ lực lái điện (EPS)', desc: 'Tự biến thiên độ nặng vô-lăng theo tốc độ xe, tiết kiệm nhiên liệu.' },
+          { num: 6, name: 'Thước lái & Rô-tuyn lái trong/ngoài', desc: 'Truyền chuyển động đánh lái chính xác ra ngõng moay-ơ bánh trước.' }
+        ]
+      };
+    }
+
+    // 4.x Hệ thống Phanh
+    if (major === '4') {
+      return {
+        title: 'Mặt cắt Cụm Phanh Đĩa Thông Gió • ABS & Phanh Tay Điện Tử EPB',
+        subtitle: (f.chassis || 'Phanh đĩa 4 bánh ABS/EBD/ESC') + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<circle cx="345" cy="180" r="118" fill="#1e293b" stroke="#cbd5e1" stroke-width="4"/>' +
+          '<circle cx="345" cy="180" r="106" fill="none" stroke="#64748b" stroke-width="10" stroke-dasharray="10 8"/>' +
+          '<circle cx="345" cy="180" r="52" fill="#334155" stroke="#94a3b8" stroke-width="2.5"/>' +
+          '<circle cx="345" cy="180" r="32" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="5 3"/>' +
+          '<path d="M405,112 L525,112 Q555,112 555,145 L555,215 Q555,248 525,248 L405,248 Z" fill="url(#amHatch)" stroke="#ef4444" stroke-width="3"/>' +
+          '<rect x="422" y="138" width="16" height="84" rx="3" fill="#f59e0b"/>' +
+          '<rect x="444" y="148" width="52" height="64" rx="4" fill="url(#amSteel)" stroke="#334155" stroke-width="2"/>' +
+          '<rect x="555" y="152" width="58" height="56" rx="8" fill="#0284c7" stroke="#bae6fd" stroke-width="2"/>' +
+          '<text x="584" y="184" text-anchor="middle" font-size="11" font-weight="bold" fill="#fff">EPB</text>' +
+          pin(265, 130, 1, 140, 82, 'Đĩa phanh thông gió tản nhiệt') +
+          pin(345, 148, 2, 140, 180, 'Vành răng & Cảm biến tốc độ ABS') +
+          pin(430, 152, 3, 475, 58, 'Má phanh ma sát chịu nhiệt') +
+          pin(470, 180, 4, 665, 98, 'Pít-tông thủy lực & Phớt làm kín') +
+          pin(584, 180, 5, 665, 225, 'Mô-tơ Phanh tay điện tử (EPB)') +
+          pin(485, 248, 6, 485, 322, 'Ngàm phanh (Caliper) & Chốt trượt') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Đĩa phanh thép gang thông gió', desc: 'Có khe gió ly tâm ở giữa giúp tản nhiệt nhanh khi phanh gấp.' },
+          { num: 2, name: 'Vành từ & Cảm biến tốc độ bánh xe ABS', desc: 'Đọc tốc độ quay từng bánh để ECU chống bó cứng & cân bằng ESC.' },
+          { num: 3, name: 'Cặp má phanh ma sát', desc: 'Ép đều 2 mặt đĩa; giới hạn mòn tối thiểu 2,0 mm.' },
+          { num: 4, name: 'Pít-tông thủy lực & Dầu DOT 4', desc: 'Nhận áp suất dầu từ tổng phanh/cụm ABS tạo lực ép phanh.' },
+          { num: 5, name: 'Mô-tơ Phanh tay điện tử EPB', desc: 'Đẩy trục vít khóa má phanh sau; cần kích hoạt Service Mode khi thay má.' },
+          { num: 6, name: 'Cùm phanh & Chốt trượt (Slide Pins)', desc: 'Cần vệ sinh & bôi mỡ chịu nhiệt gốc Silicone mỗi 20.000–40.000 km.' }
+        ]
+      };
+    }
+
+    // Mặc định cho 1.4, 1.5, 1.6, 5.x, 6.x, 7.x: Sơ đồ Cắt Bổ Hệ thống Chuyên biệt
+    const customTitles = {
+      '1.4': ['Mặt cắt Mạch Dầu Bôi Trơn Cưỡng Bức Động Cơ', p.oilFluid ? (p.oilFluid.spec + ' • ' + p.oilFluid.cap) : p.shortName, 'Đáy các-te & Lưới lọc hút', 'Bơm dầu Rotor / Bánh răng', 'Lọc nhớt & Van an toàn', 'Đường dầu chính (Main Gallery)', 'Bạc trục khuỷu & Trục cam', 'Vòi phun làm mát đáy pít-tông'],
+      '1.5': ['Mặt cắt Mạch Làm Mát 2 Vòng & Van Hằng Nhiệt', p.coolFluid ? (p.coolFluid.spec + ' • ' + p.coolFluid.cap) : p.shortName, 'Két tản nhiệt & Quạt điện', 'Bơm nước tuần hoàn', 'Áo nước thân máy & Nắp quy-lát', 'Van hằng nhiệt (Thermostat 82–88°C)', 'Két sưởi Cabin & Bình nước phụ', 'Cảm biến nhiệt độ ECT'],
+      '1.6': ['Mặt cắt Hệ thống Đánh Lửa Trực Tiếp (COP), Đề & Máy Phát', p.ignTechName, 'Bô-bin đánh lửa độc lập (COP)', 'Bugi Iridium (Khe hở 1,0–1,1 mm)', 'Ắc-quy 12V khởi động', 'Máy đề & Bánh đà ăn khớp', 'Máy phát điện 3 pha & Tiết chế IC', 'ECU điều khiển góc đánh lửa sớm']
     };
-    const m = meta[cat] || meta.ICE;
-    const targetHtml = '<span>' + m.desc + '</span>';
-    notice.className = 'mb-3 px-3.5 py-2 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-2 ' + m.cls;
-    if (notice.innerHTML !== targetHtml) notice.innerHTML = targetHtml;
+    const ct = customTitles[subCode] || [
+      'Sơ đồ Cắt Kỹ Thuật Hệ thống ' + subCode + ' (' + p.shortName + ')',
+      'Mạng điều khiển CAN-FD / Tiện nghi HVAC / An toàn Chủ động ADAS',
+      'Cảm biến đầu vào & Radar/Camera', 'Hộp điều khiển ECU Trung tâm', 'Mạng truyền dữ liệu tốc độ cao CAN',
+      'Cơ cấu chấp hành / Lốc lạnh / Túi khí', 'Nguồn điện 12V & Cầu chì bảo vệ', 'Cổng chẩn đoán OBD-II (16 chân)'
+    ];
+
+    return {
+      title: ct[0],
+      subtitle: ct[1],
+      svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+        '<rect x="75" y="100" width="145" height="72" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>' +
+        '<rect x="325" y="92" width="150" height="88" rx="12" fill="#0c4a6e" stroke="#38bdf8" stroke-width="3"/>' +
+        '<rect x="575" y="100" width="145" height="72" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="2.5"/>' +
+        '<rect x="75" y="220" width="145" height="68" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="2"/>' +
+        '<rect x="325" y="220" width="150" height="68" rx="10" fill="#1e293b" stroke="#eab308" stroke-width="2"/>' +
+        '<rect x="575" y="220" width="145" height="68" rx="10" fill="#1e293b" stroke="#ef4444" stroke-width="2"/>' +
+        '<path d="M220,136 L325,136 M475,136 L575,136 M148,172 L148,220 M400,180 L400,220 M648,172 L648,220 M220,254 L325,254 M475,254 L575,254" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6 3"/>' +
+        '<text x="148" y="140" text-anchor="middle" font-size="11" font-weight="bold" fill="#e2e8f0">Cụm ①</text>' +
+        '<text x="400" y="140" text-anchor="middle" font-size="12" font-weight="bold" fill="#ffffff">TRUNG TÂM ②</text>' +
+        '<text x="648" y="140" text-anchor="middle" font-size="11" font-weight="bold" fill="#fde68a">Cụm ③</text>' +
+        '<text x="148" y="258" text-anchor="middle" font-size="11" font-weight="bold" fill="#a7f3d0">Cụm ④</text>' +
+        '<text x="400" y="258" text-anchor="middle" font-size="11" font-weight="bold" fill="#fef08a">Cụm ⑤</text>' +
+        '<text x="648" y="258" text-anchor="middle" font-size="11" font-weight="bold" fill="#fecaca">Cụm ⑥</text>' +
+        pin(148, 108, 1, 148, 56, ct[2].slice(0, 26)) +
+        pin(400, 100, 2, 400, 56, ct[3].slice(0, 26)) +
+        pin(648, 108, 3, 648, 56, ct[4].slice(0, 26)) +
+        pin(148, 282, 4, 148, 328, ct[5].slice(0, 26)) +
+        pin(400, 282, 5, 400, 328, ct[6].slice(0, 26)) +
+        pin(648, 282, 6, 648, 328, ct[7].slice(0, 26)) +
+      '</svg>',
+      legend: [
+        { num: 1, name: ct[2], desc: 'Thành phần đầu vào / nguồn cấp của hệ thống.' },
+        { num: 2, name: ct[3], desc: 'Bộ phận trung tâm xử lý, điều áp hoặc điều phối.' },
+        { num: 3, name: ct[4], desc: 'Cụm chấp hành hoặc phần tử lọc/truyền dẫn chính.' },
+        { num: 4, name: ct[5], desc: 'Mạch phân phối hoạt động liên tục theo chế độ tải.' },
+        { num: 5, name: ct[6], desc: 'Cụm bảo vệ, làm mát hoặc hiệu chỉnh thông số vận hành.' },
+        { num: 6, name: ct[7], desc: 'Cảm biến hồi tiếp & giám sát lỗi theo chuẩn chẩn đoán OBD-II.' }
+      ]
+    };
   }
 
-  // Lọc trực tiếp & chuẩn hóa đề mục chung cho các nút 1.1..1.9, 2.x..7.x trong Mục 1
-  function applyModule1SubsystemDomFilter(v, cat, profile) {
-    const root = document.getElementById('mainContent') || document.querySelector('main') || document.body;
-    if (!root) return;
+  window.openCutawayFullscreen = function (subCode) {
+    const v = getActiveVehicleSafe();
+    const cat = detectPowertrainCategory(v);
+    const prof = buildVehicleTechProfile(v, cat);
+    const bp = buildTechnicalCutawaySvg(subCode, prof);
+    const legendHtml = bp.legend.map(function (item) {
+      return (
+        '<div class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs">' +
+          '<div class="font-extrabold text-brand dark:text-sky-300">①②③④⑤⑥'.charAt(item.num - 1) + ' ' + escHtml(item.name) + '</div>' +
+          '<div class="text-slate-600 dark:text-slate-300 mt-0.5">' + escHtml(item.desc) + '</div>' +
+        '</div>'
+      );
+    }).join('');
+    openModal('📐 Bản vẽ Cắt Kỹ thuật • ' + bp.title,
+      '<div class="space-y-3">' +
+        '<div class="text-xs font-semibold text-slate-500 dark:text-slate-400">' + escHtml(bp.subtitle) + '</div>' +
+        '<div class="rounded-2xl overflow-hidden border border-sky-500/40 shadow-lg">' + bp.svg + '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">' + legendHtml + '</div>' +
+      '</div>'
+    );
+  };
 
-    const allBtns = Array.from(root.querySelectorAll('button'));
-    const subBtns = allBtns.filter(function (b) {
-      return /^\d+\.\d+\./.test((b.dataset.amOrigTitle || b.textContent || '').trim());
-    });
-    if (subBtns.length === 0) return;
+  function upsertTechnicalCutawayBlueprint(anchorEl, detailCard, subCode, profile) {
+    if (!anchorEl || !detailCard || !profile) return;
+    const sig = profile.name + '|' + profile.cat + '|' + subCode + '|' + profile.valveShortTag + '|' + profile.fuelShortTag + '|' + (profile.isNaturallyAspirated ? 'NA' : 'TB');
+    let card = document.getElementById('amTechCutawayCard');
+    if (card && card.getAttribute('data-cutaway-sig') === sig && detailCard.contains(card)) return;
+    if (card) card.remove();
 
-    let hiddenCount = 0;
-    const visibleBtns = [];
-    let activeWasHidden = false;
-    let activeVisibleBtn = null;
+    const bp = buildTechnicalCutawaySvg(subCode, profile);
+    const numIcons = ['①', '②', '③', '④', '⑤', '⑥'];
+    const legendHtml = bp.legend.map(function (it) {
+      return (
+        '<div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">' +
+          '<div class="font-extrabold text-brand dark:text-sky-300 text-[11px]">' + (numIcons[it.num - 1] || it.num) + ' ' + escHtml(it.name) + '</div>' +
+          '<div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">' + escHtml(it.desc) + '</div>' +
+        '</div>'
+      );
+    }).join('');
 
-    subBtns.forEach(function (btn) {
-      if (!btn.dataset.amOrigTitle) {
-        btn.dataset.amOrigTitle = (btn.textContent || '').trim();
-      }
-      const origTitle = btn.dataset.amOrigTitle;
-      const codeMatch = origTitle.match(/^(\d+\.\d+)\./);
-      const subCode = codeMatch ? codeMatch[1] : '';
-
-      // Chuẩn hóa tên nút đề mục về tên chung (bỏ tên hãng như VVT-i, D-4S, CRDi, Turbocharger)
-      if (subCode && GENERIC_SUBSYSTEM_TITLES[subCode]) {
-        const genericLabel = GENERIC_SUBSYSTEM_TITLES[subCode].vi;
-        if (btn.textContent.trim() !== genericLabel) {
-          btn.textContent = genericLabel;
-        }
-      }
-
-      const allowed = isSubsystemAllowedForCategory(origTitle, cat);
-      if (allowed) {
-        if (btn.style.display !== '') btn.style.display = '';
-        btn.removeAttribute('data-am-hidden');
-        visibleBtns.push(btn);
-        if (isSubsystemButtonActive(btn)) activeVisibleBtn = btn;
-      } else {
-        if (isSubsystemButtonActive(btn)) activeWasHidden = true;
-        if (btn.style.display !== 'none') btn.style.display = 'none';
-        btn.setAttribute('data-am-hidden', '1');
-        hiddenCount++;
-      }
-    });
-
-    if (visibleBtns.length === 0 && subBtns.length > 0) {
-      const fallbackBtn = subBtns[subBtns.length - 1];
-      fallbackBtn.style.display = '';
-      fallbackBtn.removeAttribute('data-am-hidden');
-      visibleBtns.push(fallbackBtn);
-      hiddenCount = Math.max(0, hiddenCount - 1);
-    }
-
-    upsertSystemFilterNotice(subBtns[0].parentElement, v, cat, hiddenCount);
-    injectVehicleArchitectureBanner(v, cat, profile, root);
-
-    // Nếu hệ thống đang chọn bị ẩn (VD: 1.6 Đánh lửa trên xe EV) -> tự động nhảy sang hệ thống hợp lệ đầu tiên
-    if (activeWasHidden && visibleBtns.length > 0) {
-      const targetBtn = visibleBtns[0];
-      const token = ((v && v.id) || '') + '|' + cat + '|' + (targetBtn.dataset.amOrigTitle || targetBtn.textContent || '').trim();
-      if (lastAutoSwitchToken !== token) {
-        lastAutoSwitchToken = token;
-        setTimeout(function () {
-          targetBtn.click();
-        }, 15);
-      }
-    } else if (activeVisibleBtn || visibleBtns[0]) {
-      upsertActiveSubsystemTechBox(activeVisibleBtn || visibleBtns[0], profile, root);
-    }
-  }
-
-  // Tạo/cập nhật thẻ Cấu hình Đặc thù của xe ở đầu Mục 1
-  function injectVehicleArchitectureBanner(v, cat, profile, rootEl) {
-    if (!v || !rootEl) return;
-    const f = extractVehicleFields(v);
-    if (!f.engine && !f.power && !f.transmission) return;
-
-    const sig = v.id + '|' + cat + '|' + profile.valveShortTag + '|' + profile.intakeShortTag;
-    const existing = document.getElementById('vehicleSpecificArchCard');
-    if (existing && existing.getAttribute('data-veh-sig') === sig) return;
-    if (existing) existing.remove();
-
-    const badgeMap = {
-      EV: { label: '⚡ XE THUẦN ĐIỆN (BEV • KHÔNG ĐỘNG CƠ NHIỆT)', cls: 'bg-emerald-600 text-white' },
-      DIESEL: { label: '🛢️ ĐỘNG CƠ DẦU DIESEL COMMON RAIL', cls: 'bg-amber-600 text-white' },
-      HYBRID: { label: '🔋 XE LAI XĂNG - ĐIỆN (HYBRID)', cls: 'bg-cyan-600 text-white' },
-      ICE: { label: '⛽ ĐỘNG CƠ XĂNG (' + profile.valveShortTag + ' • ' + profile.intakeShortTag + ')', cls: 'bg-brand text-white' }
-    };
-    const b = badgeMap[cat] || badgeMap.ICE;
-
-    const card = document.createElement('div');
-    card.id = 'vehicleSpecificArchCard';
-    card.setAttribute('data-veh-sig', sig);
-    card.className = 'mb-4 p-4 rounded-3xl bg-gradient-to-br from-sky-50 via-white to-cyan-50 dark:from-slate-900 dark:via-slate-900 dark:to-sky-950/40 border border-sky-200 dark:border-sky-800/70 shadow-sm space-y-3';
+    card = document.createElement('div');
+    card.id = 'amTechCutawayCard';
+    card.setAttribute('data-cutaway-sig', sig);
+    card.className = 'my-3 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-300/70 dark:border-sky-800 shadow-sm space-y-2.5';
     card.innerHTML =
       '<div class="flex flex-wrap items-center justify-between gap-2">' +
         '<div>' +
-          '<div class="text-[11px] font-extrabold uppercase tracking-wider text-brand dark:text-sky-400">🚗 Thông số Cấu tạo & Công nghệ Đặc thù theo Xe</div>' +
-          '<h3 class="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">' + escHtml(v.name) + '</h3>' +
+          '<div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">📐 Bản vẽ Cắt Kỹ thuật (CAD Cutaway)</div>' +
+          '<div class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">' + escHtml(bp.title) + '</div>' +
+          '<div class="text-[11px] text-slate-500 dark:text-slate-400">' + escHtml(bp.subtitle) + '</div>' +
         '</div>' +
-        '<span class="px-3 py-1 rounded-full text-xs font-extrabold ' + b.cls + '">' + escHtml(b.label) + ' • ' + escHtml(f.layoutCode) + '</span>' +
+        '<div class="flex items-center gap-1.5">' +
+          '<button type="button" onclick="openCutawayFullscreen(\'' + escHtml(subCode) + '\')" class="px-2.5 py-1.5 rounded-xl bg-brand hover:opacity-90 text-white text-xs font-bold shadow">🔍 Phóng to</button>' +
+          '<button type="button" onclick="var b=document.getElementById(\'amCutawayBody\'); if(b){b.classList.toggle(\'hidden\');}" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">Ẩn/Hiện</button>' +
+        '</div>' +
       '</div>' +
-      '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">' +
-        '<div class="p-2.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
-          '<div class="text-slate-400 font-bold">' + (cat === 'EV' ? '🔋 Nguồn động lực Điện' : '⚙️ Động cơ & Công nghệ chính') + '</div>' +
-          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.engine || 'Đang cập nhật') + '</div>' +
-        '</div>' +
-        '<div class="p-2.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
-          '<div class="text-slate-400 font-bold">⚡ Công suất & Mô-men xoắn</div>' +
-          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.power + (f.torque ? ' • ' + f.torque : '')) + '</div>' +
-        '</div>' +
-        '<div class="p-2.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
-          '<div class="text-slate-400 font-bold">🔄 Hộp số & Dẫn động</div>' +
-          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.transmission || 'Đang cập nhật') + '</div>' +
-        '</div>' +
-        '<div class="p-2.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700">' +
-          '<div class="text-slate-400 font-bold">🛞 Hệ thống Treo & Phanh</div>' +
-          '<div class="font-extrabold text-slate-800 dark:text-slate-100 mt-1">' + escHtml(f.chassis || 'Đang cập nhật') + '</div>' +
-        '</div>' +
+      '<div id="amCutawayBody" class="space-y-2.5">' +
+        '<div class="rounded-xl overflow-hidden border border-slate-700/80 shadow-inner">' + bp.svg + '</div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">' + legendHtml + '</div>' +
       '</div>';
 
-    const firstGroupBtn = Array.from(rootEl.querySelectorAll('button')).find(function (btn) {
-      return /CỤM\s*1\b/i.test(btn.textContent || '');
-    });
-    const anchor = firstGroupBtn && firstGroupBtn.parentElement ? firstGroupBtn.parentElement : rootEl.firstElementChild;
-    if (anchor && anchor.parentNode) {
-      anchor.parentNode.insertBefore(card, anchor);
+    if (anchorEl.parentNode) {
+      anchorEl.parentNode.insertBefore(card, anchorEl.nextSibling);
     }
   }
 
-  // Lọc pan bệnh không phù hợp với loại động cơ & cấu hình (VD: xe không có Turbo thì ẩn lỗi P0299 Turbo)
-  function isFaultTextAllowedForCategory(text, cat, profile) {
+  /* =========================================================================
+     8B. MỤC 0B (CABIN & KHOANG LÁI): ẢNH RIÊNG TỪNG XE + TẢI / THAY ẢNH LÊN CLOUD
+     ========================================================================= */
+  function buildVehicleCabinSvg(v, cat, profile) {
+    const f = profile.fields || {};
+    const name = (v && (v.name || v.shortName)) || 'Xe đang chọn';
+    const isEv = cat === 'EV';
+    const isDieselSuv = cat === 'DIESEL';
+    const isMazda = /mazda|skyactiv/i.test(name);
+
+    const accent = isEv ? '#10b981' : (isDieselSuv ? '#f59e0b' : '#38bdf8');
+    const centerScreen = isEv
+      ? '<rect x="330" y="96" width="165" height="98" rx="10" fill="#0f172a" stroke="#10b981" stroke-width="3"/><text x="412" y="138" text-anchor="middle" font-size="13" font-weight="bold" fill="#34d399">MÀN HÌNH TRUNG TÂM EV</text><text x="412" y="158" text-anchor="middle" font-size="10" fill="#94a3b8">Pin HV • Sạc • ADAS • HUD</text>'
+      : (isMazda
+        ? '<rect x="348" y="88" width="136" height="62" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/><text x="416" y="122" text-anchor="middle" font-size="11" font-weight="bold" fill="#bae6fd">Mazda Connect Display</text><circle cx="416" cy="272" r="16" fill="#334155" stroke="#38bdf8" stroke-width="2.5"/><text x="416" y="302" text-anchor="middle" font-size="9" fill="#cbd5e1">Núm xoay Commander</text>'
+        : '<rect x="346" y="96" width="136" height="84" rx="10" fill="#0f172a" stroke="' + accent + '" stroke-width="2.5"/><text x="414" y="136" text-anchor="middle" font-size="12" font-weight="bold" fill="#e2e8f0">MÀN HÌNH GIẢI TRÍ</text><text x="414" y="154" text-anchor="middle" font-size="10" fill="#94a3b8">' + escHtml(isDieselSuv ? 'Camera 360 • Gài cầu 4WD' : 'Apple CarPlay • Điều hòa') + '</text>');
+
+    const cluster = isEv
+      ? '<rect x="135" y="108" width="138" height="44" rx="8" fill="#064e3b" stroke="#34d399" stroke-width="2"/><text x="204" y="134" text-anchor="middle" font-size="11" font-weight="bold" fill="#a7f3d0">HUD KÍNH LÁI / EV</text>'
+      : '<rect x="132" y="102" width="146" height="58" rx="12" fill="#0f172a" stroke="' + accent + '" stroke-width="2"/><circle cx="174" cy="131" r="20" fill="none" stroke="' + accent + '" stroke-width="2.5"/><circle cx="236" cy="131" r="20" fill="none" stroke="#eab308" stroke-width="2.5"/><text x="174" y="135" text-anchor="middle" font-size="9" fill="#e2e8f0">RPM</text><text x="236" y="135" text-anchor="middle" font-size="9" fill="#fef08a">KM/H</text>';
+
+    const shifter = isEv
+      ? '<rect x="372" y="218" width="82" height="32" rx="8" fill="#1e293b" stroke="#10b981" stroke-width="2"/><text x="413" y="238" text-anchor="middle" font-size="11" font-weight="bold" fill="#34d399">P • R • N • D</text>'
+      : '<rect x="392" y="205" width="42" height="56" rx="10" fill="#334155" stroke="' + accent + '" stroke-width="2"/><circle cx="413" cy="222" r="10" fill="#cbd5e1"/><text x="413" y="252" text-anchor="middle" font-size="9" fill="#e2e8f0">' + escHtml(isDieselSuv ? 'AT / 4WD' : 'P-R-N-D') + '</text>';
+
+    return (
+      '<svg viewBox="0 0 800 340" class="w-full h-auto rounded-2xl">' +
+        '<defs><linearGradient id="amCabBg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient></defs>' +
+        '<rect width="800" height="340" rx="16" fill="url(#amCabBg)"/>' +
+        '<path d="M55,145 Q400,62 745,145 L760,295 Q400,322 40,295 Z" fill="#111827" stroke="#334155" stroke-width="3"/>' +
+        '<path d="M85,155 Q400,98 715,155" fill="none" stroke="' + accent + '" stroke-width="2.5" opacity="0.65"/>' +
+        cluster + centerScreen +
+        '<rect x="555" y="112" width="135" height="62" rx="10" fill="#0f172a" stroke="#475569" stroke-width="2"/>' +
+        '<text x="622" y="140" text-anchor="middle" font-size="10" font-weight="bold" fill="#cbd5e1">TÚI KHÍ PHỤ & CỬA GIÓ</text>' +
+        '<text x="622" y="156" text-anchor="middle" font-size="9" fill="#64748b">SRS Airbag • HVAC</text>' +
+        '<circle cx="205" cy="212" r="68" fill="none" stroke="#94a3b8" stroke-width="14"/>' +
+        '<circle cx="205" cy="212" r="24" fill="#1e293b" stroke="' + accent + '" stroke-width="3"/>' +
+        '<line x1="145" y1="205" x2="182" y2="210" stroke="#94a3b8" stroke-width="10"/>' +
+        '<line x1="228" y1="210" x2="265" y2="205" stroke="#94a3b8" stroke-width="10"/>' +
+        '<line x1="205" y1="236" x2="205" y2="275" stroke="#94a3b8" stroke-width="10"/>' +
+        '<text x="205" y="216" text-anchor="middle" font-size="9" font-weight="bold" fill="#fff">VÔ-LĂNG</text>' +
+        shifter +
+        '<rect x="24" y="18" width="752" height="36" rx="10" fill="#0b1526" fill-opacity="0.88" stroke="' + accent + '" stroke-opacity="0.5"/>' +
+        '<text x="42" y="41" font-size="13" font-weight="bold" fill="#ffffff">🎛️ Sơ đồ Khoang lái & Táp-lô: ' + escHtml(name) + '</text>' +
+        '<text x="758" y="41" text-anchor="end" font-size="11" font-weight="bold" fill="' + accent + '">' + escHtml(cat + ' • ' + (f.layoutCode || 'FF')) + '</text>' +
+      '</svg>'
+    );
+  }
+
+  function getCabinMediaKey(v) {
+    return 'cabin_photo_' + String((v && v.id) || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+  }
+
+  function getSavedCabinPhotoUrl(v) {
+    const key = getCabinMediaKey(v);
+    if (typeof state !== 'undefined' && state && state.customMedia && state.customMedia[key] && state.customMedia[key].photoUrl) {
+      return state.customMedia[key].photoUrl;
+    }
+    const localMap = safeParseJson(safeStorageGet('automaster_cabin_photo_urls', '{}'), {});
+    return localMap[key] || '';
+  }
+
+  window.openPerVehicleCabinPhotoModal = function () {
+    if (!window.requireAdminForCloudWrite('tải/đổi ảnh khoang lái Cabin riêng cho xe')) return;
+    const v = getActiveVehicleSafe();
+    if (!v) return;
+    const key = getCabinMediaKey(v);
+    const curUrl = getSavedCabinPhotoUrl(v);
+    const html =
+      '<div class="space-y-4 text-xs">' +
+        '<div class="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-200">' +
+          'Ảnh khoang lái sẽ được gắn <b>riêng biệt cho xe ' + escHtml(v.name) + '</b> (không bị trùng sang xe khác) và tự động đồng bộ lên <b>Supabase Cloud</b>.' +
+        '</div>' +
+        '<div class="space-y-2">' +
+          '<label class="block font-bold">Cách 1: Chọn ảnh chụp Cabin thực tế từ máy tính / điện thoại</label>' +
+          '<input id="amCabinFileInput" type="file" accept="image/*" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"/>' +
+        '</div>' +
+        '<div class="space-y-2">' +
+          '<label class="block font-bold">Cách 2: Hoặc dán trực tiếp đường link ảnh (https://...)</label>' +
+          '<input id="amCabinUrlInput" type="url" value="' + escHtml(curUrl.startsWith('http') ? curUrl : '') + '" placeholder="https://example.com/cabin-xe.jpg" class="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono"/>' +
+        '</div>' +
+        '<div class="flex flex-wrap justify-end gap-2 pt-2">' +
+          (curUrl ? '<button type="button" onclick="resetPerVehicleCabinPhoto()" class="px-3.5 py-2 rounded-xl bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-bold">🗑️ Xóa ảnh riêng</button>' : '') +
+          '<button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 font-bold">Hủy</button>' +
+          '<button type="button" onclick="savePerVehicleCabinPhoto(\'' + escHtml(key) + '\')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-brand to-brand-cyan text-white font-extrabold shadow">💾 Lưu Ảnh Cabin & Đồng bộ Cloud</button>' +
+        '</div>' +
+      '</div>';
+    openModal('📷 Thay ảnh Khoang lái & Táp-lô — ' + v.shortName, html);
+  };
+
+  window.savePerVehicleCabinPhoto = async function (mediaKey) {
+    if (!window.requireAdminForCloudWrite('lưu ảnh khoang lái Cabin')) return;
+    const fileInp = document.getElementById('amCabinFileInput');
+    const urlInp = document.getElementById('amCabinUrlInput');
+    const file = fileInp && fileInp.files && fileInp.files[0];
+    const directUrl = (urlInp && urlInp.value || '').trim();
+    const v = getActiveVehicleSafe();
+
+    if (!file && !directUrl) {
+      showToast('⚠️ Hãy chọn 1 tệp ảnh từ máy hoặc dán đường link ảnh!');
+      return;
+    }
+
+    let finalUrl = directUrl;
+    if (file) {
+      finalUrl = URL.createObjectURL(file);
+    }
+
+    if (typeof state !== 'undefined' && state) {
+      if (!state.customMedia) state.customMedia = {};
+      state.customMedia[mediaKey] = {
+        photoUrl: finalUrl,
+        photoCaption: 'Ảnh khoang lái thực tế: ' + ((v && v.name) || '')
+      };
+    }
+
+    // Lưu cục bộ (IndexedDB + hook tự đẩy lên Supabase Cloud Storage & cloud_media)
+    try {
+      if (typeof window.idbPut === 'function') {
+        await window.idbPut('media', {
+          key: mediaKey,
+          subId: mediaKey,
+          kind: 'photo',
+          blob: file || null,
+          fileName: file ? file.name : (mediaKey + '.jpg'),
+          url: directUrl || ''
+        });
+      } else if (supabaseClient && cloudState.user) {
+        let storagePath = '';
+        let pubUrl = directUrl;
+        if (file) {
+          const ext = (file.name.includes('.') ? file.name.split('.').pop() : 'jpg').replace(/[^a-zA-Z0-9]/g, '');
+          storagePath = 'media/' + mediaKey + '.' + ext;
+          const up = await supabaseClient.storage.from(CLOUD_CONFIG.storageBucket).upload(storagePath, file, { upsert: true });
+          if (!up.error) {
+            const pub = supabaseClient.storage.from(CLOUD_CONFIG.storageBucket).getPublicUrl(storagePath);
+            if (pub && pub.data && pub.data.publicUrl) pubUrl = pub.data.publicUrl;
+          }
+        }
+        await supabaseClient.from('cloud_media').upsert({
+          media_key: mediaKey,
+          sub_id: mediaKey,
+          kind: 'photo',
+          file_url: pubUrl,
+          storage_path: storagePath,
+          caption: 'Ảnh Cabin: ' + ((v && v.name) || '')
+        });
+      }
+      if (directUrl) {
+        const localMap = safeParseJson(safeStorageGet('automaster_cabin_photo_urls', '{}'), {});
+        localMap[mediaKey] = directUrl;
+        safeStorageSet('automaster_cabin_photo_urls', JSON.stringify(localMap));
+      }
+    } catch (e) {
+      console.warn('Save cabin photo warn:', e);
+    }
+
+    closeModal();
+    showToast('✅ Đã cập nhật ảnh Cabin riêng cho ' + ((v && v.shortName) || 'xe này') + '!');
+    scheduleUniversalVehicleFilter(false);
+  };
+
+  window.resetPerVehicleCabinPhoto = async function () {
+    if (!window.requireAdminForCloudWrite('xóa ảnh Cabin riêng')) return;
+    const v = getActiveVehicleSafe();
+    if (!v) return;
+    const key = getCabinMediaKey(v);
+    if (typeof state !== 'undefined' && state && state.customMedia && state.customMedia[key]) {
+      delete state.customMedia[key];
+    }
+    const localMap = safeParseJson(safeStorageGet('automaster_cabin_photo_urls', '{}'), {});
+    if (localMap[key]) {
+      delete localMap[key];
+      safeStorageSet('automaster_cabin_photo_urls', JSON.stringify(localMap));
+    }
+    try {
+      if (typeof window.idbDelete === 'function') await window.idbDelete('media', key);
+      else if (supabaseClient && cloudState.user) await supabaseClient.from('cloud_media').delete().eq('media_key', key);
+    } catch (e) {}
+    closeModal();
+    showToast('🔄 Đã khôi phục sơ đồ khoang lái mặc định cho ' + v.shortName + '.');
+    scheduleUniversalVehicleFilter(false);
+  };
+
+  async function hydrateLocalCabinPhotos() {
+    try {
+      if (typeof window.idbGetAll === 'function') {
+        const items = await window.idbGetAll('media');
+        if (Array.isArray(items) && typeof state !== 'undefined' && state) {
+          if (!state.customMedia) state.customMedia = {};
+          items.forEach(function (it) {
+            if (it && String(it.key || '').startsWith('cabin_photo_')) {
+              const url = it.blob ? URL.createObjectURL(it.blob) : (it.url || '');
+              if (url && (!state.customMedia[it.key] || !state.customMedia[it.key].photoUrl)) {
+                state.customMedia[it.key] = { photoUrl: url, photoCaption: 'Ảnh Cabin đã lưu cục bộ' };
+              }
+            }
+          });
+        }
+      }
+    } catch (e) {}
+  }
+
+  function applyModule0BCabinEnhancement(v, cat, profile) {
+    const root = document.getElementById('mainContent') || document.querySelector('main') || document.body;
+    if (!root || !v) return;
+
+    const headText = (root.textContent || '').slice(0, 600);
+    const isModule0B =
+      (typeof state !== 'undefined' && state && (state.activeModule === 'cabin' || state.currentModule === '0B' || state.module === '0B')) ||
+      (/MỤC\s*0B|KHOANG LÁI|TÁP-LÔ/i.test(headText) && !/CỤM\s*1\b/i.test(headText) && !/MỤC\s*0\s*•\s*HÌNH ẢNH TỔNG QUAN/i.test(headText));
+    if (!isModule0B) return;
+
+    const customUrl = getSavedCabinPhotoUrl(v);
+    const key = getCabinMediaKey(v);
+    const sig = v.id + '|' + cat + '|' + (customUrl ? customUrl.slice(0, 60) : 'svg');
+
+    // Tìm ảnh cabin gốc trong Mục 0B (nếu có)
+    const cabinImg = Array.from(root.querySelectorAll('img')).find(function (img) {
+      return !img.closest('#amCabinPhotoWrap') && !img.closest('#amCabinAiImgBox');
+    });
+
+    const anchorNode = cabinImg ? (cabinImg.closest('.relative, .rounded-2xl, .rounded-3xl') || cabinImg.parentElement) : (root.querySelector('h1, h2') || root.firstElementChild);
+    if (!anchorNode || !anchorNode.parentNode) return;
+
+    // Nếu có ảnh gốc chung giữa các xe: thay bằng ảnh riêng của xe (hoặc ẩn để hiện sơ đồ riêng từng xe)
+    if (cabinImg) {
+      if (!cabinImg.dataset.amOrigSrc) cabinImg.dataset.amOrigSrc = cabinImg.getAttribute('src') || '';
+      if (customUrl) {
+        if (cabinImg.src !== customUrl) cabinImg.src = customUrl;
+        cabinImg.style.display = '';
+      } else {
+        cabinImg.style.display = 'none';
+      }
+    }
+
+    let wrap = document.getElementById('amCabinPhotoWrap');
+    if (wrap && wrap.getAttribute('data-cabin-sig') === sig && root.contains(wrap)) return;
+    if (wrap) wrap.remove();
+
+    wrap = document.createElement('div');
+    wrap.id = 'amCabinPhotoWrap';
+    wrap.setAttribute('data-cabin-sig', sig);
+    wrap.className = 'my-3 space-y-2.5';
+
+    let previewHtml = '';
+    if (customUrl && !cabinImg) {
+      previewHtml =
+        '<div class="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-md">' +
+          '<img src="' + escHtml(customUrl) + '" alt="Cabin ' + escHtml(v.name) + '" class="w-full max-h-[420px] object-cover"/>' +
+          '<div class="absolute bottom-2 left-2 px-3 py-1 rounded-full bg-slate-900/80 text-white text-[11px] font-bold">📷 Ảnh khoang lái thực tế: ' + escHtml(v.shortName) + '</div>' +
+        '</div>';
+    } else if (!customUrl) {
+      previewHtml =
+        '<div class="rounded-2xl overflow-hidden border border-sky-400/50 shadow-md">' +
+          buildVehicleCabinSvg(v, cat, profile) +
+        '</div>';
+    }
+
+    wrap.innerHTML =
+      previewHtml +
+      '<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-sky-50/90 dark:bg-slate-800/80 border border-sky-200 dark:border-slate-700 text-xs">' +
+        '<div class="font-bold text-slate-700 dark:text-slate-200">' +
+          (customUrl
+            ? '✅ Đang hiển thị ảnh Cabin thực tế riêng của <span class="text-brand dark:text-sky-300">' + escHtml(v.shortName) + '</span>'
+            : '🎛️ Khoang lái mô phỏng riêng cho <span class="text-brand dark:text-sky-300">' + escHtml(v.shortName) + '</span> — Bạn có thể tải ảnh chụp thực tế để thay thế:') +
+        '</div>' +
+        '<div class="flex flex-wrap items-center gap-2">' +
+          '<button type="button" onclick="openPerVehicleCabinPhotoModal()" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-brand to-brand-cyan text-white font-extrabold shadow">📷 Tải / Thay ảnh Cabin xe này</button>' +
+          '<button type="button" onclick="generateAIImage(\'Interior dashboard cockpit view of ' + escHtml(v.name).replace(/'/g, '') + '\', \'amCabinAiImgBox\', \'' + escHtml(key) + '\')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow">✨ Tạo ảnh Cabin AI</button>' +
+          (customUrl ? '<button type="button" onclick="resetPerVehicleCabinPhoto()" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold">🔄 Khôi phục</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div id="amCabinAiImgBox" class="hidden p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700"></div>';
+
+    if (cabinImg) {
+      anchorNode.parentNode.insertBefore(wrap, anchorNode.nextSibling);
+    } else {
+      anchorNode.parentNode.insertBefore(wrap, anchorNode.nextSibling);
+    }
+  }
+
+  /* =========================================================================
+     8C. LỌC TRIỆT ĐỂ PAN BỆNH BỊ LẪN CỦA XE KHÁC (MỤC 3 & MỤC 4)
+     ========================================================================= */
+  const CROSS_BRAND_GROUPS = [
+    { key: 'toyota', terms: ['toyota', 'camry', 'fortuner', 'vios', 'corolla', 'innova', 'hilux', 'vvt-ie', 'd-4s'] },
+    { key: 'mazda', terms: ['mazda', 'cx-5', 'cx5', 'cx-8', 'mazda3', 'skyactiv', 'i-stop', 'atf fz', 'q-85', 'fl22'] },
+    { key: 'honda', terms: ['honda', 'cr-v', 'crv', 'civic', 'hr-v', 'i-vtec', 'earth dreams'] },
+    { key: 'ford', terms: ['ford', 'everest', 'ranger', 'territory', 'ecoboost', 'ecoblue'] },
+    { key: 'mitsubishi', terms: ['mitsubishi', 'xpander', 'outlander', 'pajero', 'triton', 'mivec'] },
+    { key: 'hyundai', terms: ['hyundai', 'santafe', 'santa fe', 'tucson', 'accent', 'creta', 'smartstream'] },
+    { key: 'kia', terms: ['kia', 'carnival', 'sorento', 'seltos', 'k3', 'k5'] },
+    { key: 'vinfast', terms: ['vinfast', 'vf 3', 'vf3', 'vf 5', 'vf5', 'vf 6', 'vf6', 'vf 7', 'vf7', 'vf 8', 'vf8', 'vf 9', 'vf9', 'vf e34'] }
+  ];
+
+  // Đảm bảo xe điện (như VinFast VF 8/VF 9) luôn có bộ pan bệnh đặc trưng BEV trong Mục 3 & 4
+  let evFaultsSeeded = false;
+  function seedEvDefaultFaultsIfNeeded() {
+    if (evFaultsSeeded || typeof COMMON_FAULTS === 'undefined' || !Array.isArray(COMMON_FAULTS)) return;
+    evFaultsSeeded = true;
+    const evDefaults = [
+      {
+        id: 'ev_std_p0aa6',
+        dtc: 'P0AA6',
+        system: 'Hệ thống HV/Pin',
+        powertrain: 'EV',
+        severity: 'HIGH',
+        title: 'Lỗi suy giảm điện trở cách điện Hệ thống Pin Cao Áp (HV Isolation Fault)',
+        symptoms: 'Xe báo cảnh báo đỏ "Kiểm tra hệ thống điện / High Voltage System Fault", ngắt chế độ lái Ready hoặc không cho phép sạc nhanh DC.',
+        liveData: 'HV Isolation Resistance < 500 Ω/V (Chuẩn > 1.000 kΩ), điện áp rò vỏ HV+ hoặc HV- lệch bất thường.',
+        rootCause: 'Ẩm/nước xâm nhập giắc cáp cam cao áp dưới gầm, hỏng rò điện lốc điều hòa điện áp cao (HV Compressor) hoặc cụm sưởi PTC.',
+        safety: 'Bắt buộc đeo găng tay cách điện Class 0 (1.000V), rút cầu chì ngắt dịch vụ MSD và chờ tụ xả xuống < 60V DC.',
+        sst: 'Đồng hồ đo điện trở cách điện Megohmmeter (500V/1000V), máy chẩn đoán đọc dữ liệu BMS.',
+        steps: [
+          'Đọc dữ liệu điện trở cách điện tức thời trong hộp BMS và xác định nhánh lỗi (Pin HV, Inverter, Lốc AC hay Sưởi PTC).',
+          'Ngắt cầu chì dịch vụ MSD, kiểm tra trực quan toàn bộ giắc nối cáp màu cam gầm xe xem có nước hoặc oxy hóa không.',
+          'Cô lập từng phụ tải cao áp (lốc lạnh điện, bộ sưởi PTC, bộ sạc OBC) rồi đo cách điện bằng Megohmmeter.',
+          'Khắc phục/thay thế chi tiết rò cách điện, lắp lại MSD và xóa mã lỗi trong BMS.'
+        ],
+        reset: 'Xóa mã lỗi lịch sử trong BMS & VCU, bật khóa Ready kiểm tra lại điện trở cách điện > 10 MΩ.'
+      },
+      {
+        id: 'ev_std_p0a80',
+        dtc: 'P0A80',
+        system: 'Hệ thống HV/Pin',
+        powertrain: 'EV',
+        severity: 'HIGH',
+        title: 'Mất cân bằng điện áp Cell Pin Cao Áp hoặc suy giảm dung lượng (SOC tụt nhanh)',
+        symptoms: 'Quãng đường di chuyển giảm đột ngột, phần trăm pin (SOC) nhảy bậc hoặc giới hạn công suất (chế độ Rùa / Turtle Mode).',
+        liveData: 'Chênh lệch điện áp Cell Max – Cell Min > 80 mV khi tải nặng, nhiệt độ một mô-đun pin tăng cao hơn các mô-đun còn lại.',
+        rootCause: 'Lão hóa cục bộ 1 mô-đun cell pin, lỗi cảm biến nhiệt độ bên trong pack pin hoặc xe lâu ngày chưa sạc đầy AC 100% để BMS cân bằng cell.',
+        safety: 'Nếu nhiệt độ cell pin > 60°C cần đỗ xe nơi thông thoáng, tránh sạc ngay lập tức.',
+        sst: 'Máy chẩn đoán đọc điện áp từng cell BMS, bộ sạc cân bằng mô-đun pin chuyên dụng.',
+        steps: [
+          'Quét toàn bộ điện áp từng cell (Cell 1 → Cell N) và nhiệt độ các cảm biến trong pack pin HV.',
+          'Thực hiện chu trình sạc chậm AC tới 100% và duy trì cắm sạc thêm 2 giờ để BMS tự động cân bằng cell (Cell Balancing).',
+          'Kiểm tra bơm tuần hoàn và mức dung dịch làm mát pin HV (Coolant điện môi thấp).',
+          'Nếu độ lệch điện áp cell vẫn > 100 mV sau cân bằng, hạ pack pin thay thế mô-đun lỗi.'
+        ],
+        reset: 'Chạy quy trình BMS Cell Calibration & cập nhật phần mềm quản lý pin mới nhất.'
+      },
+      {
+        id: 'ev_std_u0111',
+        dtc: 'U0111',
+        system: 'Điện/ECU',
+        powertrain: 'EV',
+        severity: 'MEDIUM',
+        title: 'Sụt áp Ắc-quy phụ 12V gây lỗi hàng loạt đèn cảnh báo & không khởi động được hệ HV',
+        symptoms: 'Màn hình báo hàng loạt lỗi ảo (ADAS, phanh, BMS), xe không đóng được rơ-le chính (Main Contactor) để sang trạng thái Ready.',
+        liveData: 'Điện áp ắc-quy phụ 12V < 11,6V, dòng sạc từ bộ chuyển đổi DC-DC không ổn định hoặc lỗi giao tiếp CAN tới BMS.',
+        rootCause: 'Ắc-quy phụ 12V bị yếu/chai do xe đậu lâu không sạc hoặc tải tiêu thụ ngầm (cập nhật OTA, camera hành trình) làm sụt áp sâu.',
+        safety: 'Không kích bình 12V sai cực vì có thể gây hỏng bộ chuyển đổi DC-DC và hộp VCU.',
+        sst: 'Máy kiểm tra ắc-quy 12V, đồng hồ đo điện áp DC, máy chẩn đoán xóa lỗi mạng CAN.',
+        steps: [
+          'Đo điện áp nghỉ và dòng khởi động CCA của bình ắc-quy phụ 12V.',
+          'Kiểm tra điện áp đầu ra của bộ chuyển đổi DC-DC khi xe ở trạng thái Ready (chuẩn 13,8V – 14,4V).',
+          'Sạc đầy hoặc thay mới bình 12V đúng chuẩn AGM/EFB của hãng xe điện.',
+          'Ngắt cọc âm 12V trong 5 phút (Hard Reset VCU) rồi lắp lại và quét xóa toàn bộ mã lỗi mất giao tiếp chữ U.'
+        ],
+        reset: 'Khóa xe ngủ sâu (Sleep Mode) 15 phút để các ECU đồng bộ lại trạng thái SOC bình 12V.'
+      }
+    ];
+    evDefaults.forEach(function (ef) {
+      if (!COMMON_FAULTS.some(function (x) { return x.dtc === ef.dtc; })) {
+        COMMON_FAULTS.push(ef);
+      }
+    });
+  }
+
+  function isFaultTextAllowedForCategory(text, cat, profile, activeVehicle) {
     const low = String(text || '').toLowerCase();
+    const v = activeVehicle || getActiveVehicleSafe();
+    const vId = v && v.id ? String(v.id) : '';
+    const vSig = ((v && (v.name + ' ' + (v.make || '') + ' ' + (v.shortName || ''))) || '').toLowerCase();
+
+    // 1. Kiểm tra chủ sở hữu trực tiếp trong COMMON_FAULTS (nếu pan bệnh gắn vehicleId của xe khác -> ẨN NGAY)
+    if (typeof COMMON_FAULTS !== 'undefined' && Array.isArray(COMMON_FAULTS)) {
+      const dtcMatch = String(text || '').match(/\b([PBCU][0-9A-F]{4})\b/i);
+      const matchedFault = COMMON_FAULTS.find(function (f) {
+        if (!f) return false;
+        const titleLow = String(f.title || '').toLowerCase();
+        const sameDtc = dtcMatch && f.dtc && f.dtc.toLowerCase() === dtcMatch[1].toLowerCase();
+        const sameTitle = titleLow.length > 10 && low.indexOf(titleLow.slice(0, 26)) !== -1;
+        return sameDtc && sameTitle;
+      }) || (dtcMatch && COMMON_FAULTS.find(function (f) {
+        return f && f.vehicleId && f.dtc && f.dtc.toLowerCase() === dtcMatch[1].toLowerCase() && f.vehicleId !== vId;
+      }));
+
+      if (matchedFault) {
+        if (matchedFault.vehicleId && vId && matchedFault.vehicleId !== vId) return false;
+        if (matchedFault.powertrain === 'EV' && cat !== 'EV' && cat !== 'HYBRID') return false;
+      }
+    }
+
+    // 2. Chặn lỗi nhắc đích danh hãng xe / dòng xe khác (VD: lỗi Mazda i-Stop, Camry, Everest không hiện trên VinFast)
+    for (let i = 0; i < CROSS_BRAND_GROUPS.length; i++) {
+      const grp = CROSS_BRAND_GROUPS[i];
+      const activeMatchesGrp = grp.terms.some(function (t) { return vSig.indexOf(t) !== -1; });
+      if (!activeMatchesGrp) {
+        const faultMentionsOtherBrand = grp.terms.some(function (t) {
+          const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          return new RegExp('(^|[^a-z0-9])' + esc + '([^a-z0-9]|$)', 'i').test(low);
+        });
+        if (faultMentionsOtherBrand) return false;
+      }
+    }
+
+    // 3. Lọc chặt theo loại động cơ (EV / DIESEL / ICE / HYBRID)
     if (cat === 'EV') {
-      if (/\b(p0300|p0171|p0299|p0401|p0420|p2002|p0087)\b|bugi|bô-bin|đánh lửa|phun xăng|\bgdi\b|bướm ga|xupap|dầu động cơ|turbo|common rail|\bdpf\b|\begr\b|khí xả|diesel|máy dầu|hộp số 8 cấp|hộp số tự động/.test(low)) {
+      if (
+        /\b(p00\d\d|p01\d\d|p02\d\d|p03\d\d|p04\d\d|p050\d|p07\d\d|p08\d\d|p2002|p21\d\d|p0a8d)\b/.test(low) ||
+        /bugi|bô-bin|đánh lửa|phun xăng|nhiên liệu|\bgdi\b|d-4s|bướm ga|xupap|xu-páp|dầu động cơ|nhớt máy|turbo|intercooler|common rail|\bdpf\b|\begr\b|khí xả|ống xả|xúc tác|catalytic|lambda|cảm biến oxy|cảm biến maf|diesel|máy dầu|hộp số 8 cấp|hộp số 6 cấp|hộp số tự động|hộp số sàn|\bcvt\b|biến mô|ly hợp|i-stop|q-85|bỏ máy|misfire|nổ máy nguội|bắn trấu|muội than|kim phun|bơm xăng|lọc xăng|xích cam|trục cam|trục khuỷu|pít-tông|piston|nắp quy-lát|atf/.test(low)
+      ) {
         return false;
       }
       return true;
     }
+
     if (cat === 'DIESEL') {
-      if (/\b(p0aa6|p0a80|p0a7f)\b|pin hv|pin cao áp|sạc nhanh dc|xe điện|\bbev\b|bugi đánh lửa|bô-bin đánh lửa|phun xăng|\bgdi\b/.test(low)) {
+      if (/\b(p0aa6|p0a80|p0a7f|u0111)\b|pin hv|pin cao áp|sạc nhanh dc|xe điện|\bbev\b|biến tần inverter|bugi đánh lửa|bô-bin đánh lửa|phun xăng|\bgdi\b|d-4s|bắn trấu|i-stop/.test(low)) {
         return false;
       }
       return true;
     }
+
     if (cat === 'ICE') {
-      if (/\b(p0aa6|p0a80|p0a7f)\b|pin hv|pin cao áp|sạc nhanh dc|xe điện|\bbev\b|diesel|common rail|\bdpf\b|adblue|bugi sấy/.test(low)) {
+      if (/\b(p0aa6|p0a80|p0a7f|u0111)\b|pin hv|pin cao áp|sạc nhanh dc|xe điện|\bbev\b|biến tần inverter|diesel|common rail|\bdpf\b|adblue|bugi sấy/.test(low)) {
         return false;
       }
-      if (profile && profile.isNaturallyAspirated && /\bp0299\b|turbocharger|tăng áp turbo|áp suất tăng áp/.test(low)) {
+      if (profile && profile.isNaturallyAspirated && /\bp0299\b|turbocharger|tăng áp turbo|áp suất tăng áp|cánh vgt/.test(low)) {
         return false;
       }
       return true;
     }
+
     if (cat === 'HYBRID') {
       if (/diesel|common rail|\bdpf\b|adblue|bugi sấy/.test(low)) return false;
       return true;
     }
+
     return true;
   }
 
@@ -10011,7 +10770,7 @@ window.addEventListener('load', initApp);
       let firstValidIdx = -1;
       Array.from(sel.options).forEach(function (opt, idx) {
         if (idx === 0 && !opt.value) return;
-        const ok = isFaultTextAllowedForCategory(opt.text, cat, profile);
+        const ok = isFaultTextAllowedForCategory(opt.text, cat, profile, v);
         opt.hidden = !ok;
         opt.disabled = !ok;
         if (ok && firstValidIdx === -1) firstValidIdx = idx;
@@ -10022,19 +10781,68 @@ window.addEventListener('load', initApp);
       }
     });
 
-    const dtcCards = Array.from(root.querySelectorAll('div, article, li')).filter(function (el) {
-      if (el.children.length > 8) return false;
-      const cls = el.className || '';
-      if (!/rounded-2xl|rounded-3xl/.test(cls) || !/border/.test(cls)) return false;
-      const txt = el.textContent || '';
-      return /\b[PBCU][0-9A-F]{4}\b/.test(txt) && txt.length > 40 && txt.length < 1800;
+    // Tìm toàn bộ thẻ/nút pan bệnh chứa mã lỗi DTC (Pxxxx/Cxxxx/Bxxxx/Uxxxx) ở cấp sâu nhất (không ẩn nhầm khung cha)
+    const candidates = Array.from(root.querySelectorAll('button, article, li, tr, div')).filter(function (el) {
+      if (el.id === 'vehicleSpecificArchCard' || el.id === 'amVehicleSubTechBox' || el.id === 'amTechCutawayCard' || el.id === 'amCabinPhotoWrap' || el.id === 'amFaultFilterNotice') return false;
+      if (el.closest('#amTechCutawayCard, #amCabinPhotoWrap, #vehicleSpecificArchCard')) return false;
+      if (el.querySelector('select, textarea')) return false;
+      const cls = String(el.className || '');
+      const isCardLike = el.tagName === 'BUTTON' || el.tagName === 'LI' || el.tagName === 'TR' || el.tagName === 'ARTICLE' || (/rounded-xl|rounded-2xl|rounded-3xl/.test(cls) && /border|shadow|cursor-pointer/.test(cls));
+      if (!isCardLike) return false;
+      const txt = (el.textContent || '').trim();
+      if (txt.length < 18 || txt.length > 1600) return false;
+      return /\b[PBCU][0-9A-F]{4}\b/.test(txt);
     });
-    dtcCards.forEach(function (card) {
-      if (card.id === 'vehicleSpecificArchCard' || card.id === 'amVehicleSubTechBox') return;
-      const ok = isFaultTextAllowedForCategory(card.textContent, cat, profile);
+
+    // Chỉ lấy phần tử cấp lá (không chứa phần tử ứng viên khác bên trong)
+    const leafCards = candidates.filter(function (el) {
+      return !candidates.some(function (other) { return other !== el && el.contains(other); });
+    });
+
+    let hiddenFaultCount = 0;
+    const visibleFaultBtns = [];
+    let activeFaultHidden = false;
+
+    leafCards.forEach(function (card) {
+      const ok = isFaultTextAllowedForCategory(card.textContent, cat, profile, v);
       const desired = ok ? '' : 'none';
       if (card.style.display !== desired) card.style.display = desired;
+      if (!ok) {
+        hiddenFaultCount++;
+        if (isSubsystemButtonActive(card) || (card.className || '').indexOf('ring-2') !== -1) {
+          activeFaultHidden = true;
+        }
+      } else if (card.tagName === 'BUTTON' || /cursor-pointer/.test(card.className || '')) {
+        visibleFaultBtns.push(card);
+      }
     });
+
+    // Thông báo gọn khi ở Mục 3/4 có pan bệnh của xe khác đã được lọc bỏ
+    const existingNotice = document.getElementById('amFaultFilterNotice');
+    if (hiddenFaultCount > 0 && leafCards.length > 0 && leafCards[0].parentElement) {
+      const container = leafCards[0].parentElement;
+      const msg = '🛡️ Đã tự động lọc bỏ <b>' + hiddenFaultCount + '</b> mã lỗi của dòng xe/động cơ khác — chỉ hiển thị pan bệnh phù hợp với <b>' + escHtml((v && v.shortName) || 'xe đang chọn') + '</b>.';
+      if (!existingNotice) {
+        const notice = document.createElement('div');
+        notice.id = 'amFaultFilterNotice';
+        notice.className = 'mb-2.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs';
+        notice.innerHTML = msg;
+        container.parentNode.insertBefore(notice, container);
+      } else if (existingNotice.innerHTML !== msg) {
+        existingNotice.innerHTML = msg;
+      }
+    } else if (existingNotice) {
+      existingNotice.remove();
+    }
+
+    if (activeFaultHidden && visibleFaultBtns.length > 0) {
+      const firstValid = visibleFaultBtns[0];
+      const fTok = 'fault|' + ((v && v.id) || '') + '|' + (firstValid.textContent || '').slice(0, 24);
+      if (lastAutoSwitchToken !== fTok) {
+        lastAutoSwitchToken = fTok;
+        setTimeout(function () { firstValid.click(); }, 20);
+      }
+    }
   }
 
   function ensureVehicleMaintenanceData(v, cat) {
@@ -10066,11 +10874,13 @@ window.addEventListener('load', initApp);
     const observerTarget = document.getElementById('mainContent') || document.querySelector('main') || document.body;
     if (domMutationObserver) domMutationObserver.disconnect();
     try {
+      seedEvDefaultFaultsIfNeeded();
       const v = getActiveVehicleSafe();
       if (!v) return;
       const cat = detectPowertrainCategory(v);
       const profile = buildVehicleTechProfile(v, cat);
       ensureVehicleMaintenanceData(v, cat);
+      applyModule0BCabinEnhancement(v, cat, profile);
       applyModule1SubsystemDomFilter(v, cat, profile);
       applyFaultsAndDiagnosisFilter(v, cat, profile);
     } catch (e) {
@@ -10140,12 +10950,14 @@ window.addEventListener('load', initApp);
   injectCloudButton();
   attachHooksToOriginalApp();
   attachVehiclePersonalizationHooks();
+  hydrateLocalCabinPhotos();
   if (document.readyState === 'complete') {
     window.initSupabaseCloud();
     scheduleUniversalVehicleFilter(true);
   } else {
     window.addEventListener('load', function () {
       injectCloudButton();
+      hydrateLocalCabinPhotos();
       window.initSupabaseCloud();
       scheduleUniversalVehicleFilter(true);
     });
