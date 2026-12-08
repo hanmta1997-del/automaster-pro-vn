@@ -8479,6 +8479,7 @@ document.addEventListener('DOMContentLoaded', initApp);
 window.addEventListener('load', initApp);
 </script>
 <!-- =========================================================================
+     <!-- =========================================================================
      GÓI MỞ RỘNG: SUPABASE CLOUD SYNC + PHÂN QUYỀN CẤP ĐỘ 2 (AUTOMASTER PRO VN)
      HƯỚNG DẪN DÁN (30 GIÂY):
      1. Mở file automaster_pro_vn.html gốc của bạn bằng Notepad / VS Code / GitHub.
@@ -9136,7 +9137,41 @@ window.addEventListener('load', initApp);
   };
 
   /* =========================================================================
-     7. KHỞI CHẠY TỰ ĐỘNG NGAY SAU KHI FILE GỐC ĐÃ NẠP XONG
+     7. VÁ ĐỒNG BỘ GEMINI API KEY (TỰ CẮT DẤU CÁCH THỪA & ĐỒNG BỘ MỌI NÚT TẠO ẢNH)
+     ========================================================================= */
+  function syncGeminiKeyEverywhere(rawKey) {
+    const k = String(rawKey || '').trim();
+    safeStorageSet('automaster_gemini_key', k);
+    if (typeof state !== 'undefined' && state) state.geminiApiKey = k;
+    return k;
+  }
+
+  // Tự đồng bộ ngay khi tải trang
+  syncGeminiKeyEverywhere(safeStorageGet('automaster_gemini_key', '') || (typeof state !== 'undefined' && state.geminiApiKey) || '');
+
+  window.saveApiKey = function () {
+    const inp = document.getElementById('apiKeyInput') || document.getElementById('geminiKeyInput');
+    const val = syncGeminiKeyEverywhere(inp ? inp.value : '');
+    closeModal();
+    showToast(val ? '✅ Đã lưu Gemini API Key (' + val.slice(0, 6) + '••••)!' : 'Đã xóa API Key');
+  };
+
+  window.clearApiKey = function () {
+    syncGeminiKeyEverywhere('');
+    closeModal();
+    showToast('Đã xóa Gemini API Key');
+  };
+
+  if (typeof window.generateAIImage === 'function') {
+    const origGenAI = window.generateAIImage;
+    window.generateAIImage = function () {
+      syncGeminiKeyEverywhere(safeStorageGet('automaster_gemini_key', '') || (typeof state !== 'undefined' && state.geminiApiKey) || '');
+      return origGenAI.apply(this, arguments);
+    };
+  }
+
+  /* =========================================================================
+     8. KHỞI CHẠY TỰ ĐỘNG NGAY SAU KHI FILE GỐC ĐÃ NẠP XONG
      ========================================================================= */
   injectCloudButton();
   attachHooksToOriginalApp();
