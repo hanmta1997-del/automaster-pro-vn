@@ -9735,10 +9735,74 @@ window.addEventListener('load', initApp);
     const oilFluid = f.fluids.find(function (fl) { return /dầu động cơ|nhớt/i.test(fl.item || ''); });
     const coolFluid = f.fluids.find(function (fl) { return /làm mát|coolant/i.test(fl.item || ''); });
     const transFluid = f.fluids.find(function (fl) { return /hộp số|giảm tốc|atf|cvt/i.test(fl.item || ''); });
+    const fluidsText = f.fluids.map(function (fl) { return (fl.item || '') + ' ' + (fl.spec || ''); }).join(' ').toLowerCase();
+    const chassisLow = (f.chassis || '').toLowerCase();
+    const transLow = (f.transmission || '').toLowerCase();
+    const layoutLow = (f.layoutCode + ' ' + f.layoutDesc + ' ' + transLow + ' ' + name).toLowerCase();
+
+    // 1. Nhận diện chính xác loại Hộp số & Dẫn động (AT / CVT / DCT / MT / EV_SINGLE + AWD/4WD)
+    let transType = 'AT';
+    if (cat === 'EV' || /đơn cấp|single-speed|reduction gear/.test(transLow)) {
+      transType = 'EV_SINGLE';
+    } else if (/\be-?cvt\b|\bivt\b|vô cấp|xtronic|multidrive/.test(transLow)) {
+      transType = 'CVT';
+    } else if (/\bdct\b|\bdsg\b|\bpdk\b|ly hợp kép|powershift/.test(transLow)) {
+      transType = 'DCT';
+    } else if (/số sàn|\b5mt\b|\b6mt\b|cơ khí kamaz|ly hợp ma sát khô/.test(transLow) && !/tự động|\bat\b/.test(transLow)) {
+      transType = 'MT';
+    }
+
+    const transLabelMap = {
+      EV_SINGLE: 'Hộp giảm tốc đơn cấp EV & Bộ vi sai',
+      CVT: /e-cvt/.test(transLow) ? 'Hộp số Biến thiên Vô cấp e-CVT' : 'Hộp số Biến thiên Vô cấp (CVT)',
+      DCT: 'Hộp số Ly hợp kép (DCT)',
+      MT: 'Hộp số Sàn cơ khí (MT) & Ly hợp ma sát khô',
+      AT: 'Hộp số Tự động Hành tinh (AT) & Biến mô thủy lực'
+    };
+    const isAwd4wd = /\b(awd|4wd|4x4|ev-awd)\b|2 cầu|toàn thời gian|bán thời gian|4matic|quattro|xdrive|s-awc|i-activ awd|2 mô-tơ|2 motor/.test(layoutLow);
+
+    // 2. Nhận diện cấu hình Hệ thống Treo, Lái & Khung gầm
+    const hasAirSusp = /khí nén|air suspension|bầu hơi/.test(chassisLow);
+    const hasLeafSpring = /nhíp lá|body-on-frame|kamaz|bán tải|hilux|ranger|triton/.test((chassisLow + ' ' + f.bodyType + ' ' + name).toLowerCase()) && !/everest|fortuner|pajero/.test(name.toLowerCase());
+    let frontSusp = 'Độc lập MacPherson';
+    if (/tay đòn kép|double wishbone/.test(chassisLow.split('/')[0] || chassisLow)) frontSusp = 'Độc lập Tay đòn kép (Double Wishbone)';
+    else if (hasLeafSpring && /kamaz|nhíp lá/.test(chassisLow.split('/')[0] || '')) frontSusp = 'Phụ thuộc Nhíp lá bán elip + Giảm chấn ống lồng';
+
+    let rearSusp = 'Đa liên kết (Multi-link)';
+    if (hasAirSusp) rearSusp = 'Treo Khí nén điều khiển điện tử (Air Suspension)';
+    else if (hasLeafSpring) rearSusp = 'Cầu cứng phụ thuộc + Nhíp lá chịu tải';
+    else if (/thanh xoắn|torsion beam|dầm xoắn/.test(chassisLow)) rearSusp = 'Bán độc lập Thanh xoắn (Torsion Beam)';
+    else if (/tay đòn kép|double wishbone/.test(chassisLow.split('/')[1] || '')) rearSusp = 'Độc lập Tay đòn kép (Double Wishbone)';
+
+    const isHydraulicSteer = /thủy lực|mark r|kamaz|bơm trợ lực/.test((chassisLow + ' ' + fluidsText + ' ' + name).toLowerCase());
+    const steerLabel = isHydraulicSteer
+      ? 'Trợ lực lái Thủy lực (HPS • Bơm cánh gạt, van chia & dầu trợ lực)'
+      : 'Trợ lực lái Điện (EPS • Mô-tơ điện trên trục/thước lái, không dùng dầu trợ lực)';
+
+    // 3. Nhận diện cấu hình Hệ thống Phanh
+    const isAirBrake = /khí nén|phanh hơi|lốc-kê|kamaz/.test((chassisLow + ' ' + fluidsText + ' ' + name).toLowerCase());
+    const hasRearDrum = /tang trống/.test(chassisLow);
+    const hasEpb = !isAirBrake && !hasRearDrum && (/epb|phanh tay điện tử|auto hold/.test(chassisLow) || cat === 'EV' || /camry|cx-5|cx5|cr-v|crv|everest|santafe|carnival|tucson|vf/.test(name.toLowerCase()));
+    const brakeWheelLabel = isAirBrake
+      ? 'Phanh Tang trống khí nén 2 dòng (Tích hợp ABS & Phanh khí xả)'
+      : (hasRearDrum ? 'Phanh Đĩa thông gió trước / Tang trống sau (ABS/EBD)' : 'Phanh Đĩa 4 bánh (Đĩa thông gió trước' + (hasEpb ? ' • Phanh tay điện tử EPB & Auto Hold)' : ')'));
+    const brakeBoosterLabel = isAirBrake
+      ? 'Dẫn động Khí nén 2 dòng (Máy nén khí – Bình tích áp 8 bar – Bầu phanh lốc-kê)'
+      : (cat === 'EV' || cat === 'HYBRID')
+        ? 'Trợ lực phanh Điện tử (E-Booster / iBooster) kết hợp Phanh tái sinh năng lượng'
+        : (cat === 'DIESEL')
+          ? 'Trợ lực chân không dùng Bơm chân không cơ khí (Vacuum Pump) + ABS/EBD/ESC'
+          : 'Bầu trợ lực chân không cổ hút (Vacuum Booster) + ABS/EBD/ESC';
 
     return {
       name: name, shortName: shortName, cat: cat, fields: f,
       isNaturallyAspirated: isNaturallyAspirated,
+      transType: transType,
+      transShortLabel: transLabelMap[transType],
+      isAwd4wd: isAwd4wd,
+      suspProfile: { hasAirSusp: hasAirSusp, hasLeafSpring: hasLeafSpring, frontSusp: frontSusp, rearSusp: rearSusp },
+      steerProfile: { isHydraulic: isHydraulicSteer, steerLabel: steerLabel },
+      brakeProfile: { isAirBrake: isAirBrake, hasRearDrum: hasRearDrum, hasEpb: hasEpb, wheelLabel: brakeWheelLabel, boosterLabel: brakeBoosterLabel },
       valveTechName: valveTechName, valveShortTag: valveShortTag, valveDesc: valveDesc, valveTip: valveTip,
       fuelTechName: fuelTechName, fuelShortTag: fuelShortTag, fuelDesc: fuelDesc, fuelTip: fuelTip,
       intakeTechName: intakeTechName, intakeShortTag: intakeShortTag, intakeDesc: intakeDesc, intakeTip: intakeTip,
@@ -9785,12 +9849,133 @@ window.addEventListener('load', initApp);
     }
     if (subCode === '1.9') return { techBadge: p.dieselTechName, principle: p.dieselDesc, tip: 'Thay lọc dầu Diesel tách nước đúng định kỳ; tuyệt đối dùng nhiên liệu sạch đạt chuẩn.' };
     if (major === '2') {
+      const drDesc = p.isAwd4wd
+        ? (p.cat === 'EV' ? 'Dẫn động 2 cầu điện tử (e-AWD) phân bổ mô-men độc lập mô-tơ trước/sau.' : 'Dẫn động 4 bánh (' + f.layoutCode + ') qua hộp phân phối / khớp nối vi sai trung tâm.')
+        : ('Dẫn động 1 cầu (' + f.layoutCode + ' — không trang bị hộp số phụ hay cầu chủ động thứ 2).');
       return {
-        techBadge: f.transmission || (p.cat === 'EV' ? 'Hộp giảm tốc đơn cấp EV & Vi sai' : 'Hệ thống Truyền lực & Hộp số'),
-        principle: 'Trên ' + p.shortName + ', hệ thống truyền lực bố trí ' + f.layoutCode + (f.layoutDesc ? ' (' + f.layoutDesc + ')' : '') + ', truyền mô-men ' + (f.torque || '') + ' qua ' + (f.transmission || 'hộp số của xe') + '.',
-        tip: p.transFluid ? ('Chất lỏng truyền động chuẩn: ' + p.transFluid.spec + ' (' + p.transFluid.cap + ').') : 'Kiểm tra mức dầu hộp số/cầu ở đúng dải nhiệt độ quy định.'
+        techBadge: (f.transmission || p.transShortLabel) + ' • ' + f.layoutCode,
+        principle: 'Trên ' + p.shortName + ', xe sử dụng ' + (f.transmission || p.transShortLabel) + ' truyền mô-men ' + (f.torque || '') + '. ' + drDesc,
+        tip: p.transFluid ? ('Chất lỏng truyền động chuẩn: ' + p.transFluid.spec + ' (' + p.transFluid.cap + ').') : (p.cat === 'EV' ? 'Kiểm tra dầu hộp giảm tốc đơn cấp định kỳ mỗi 40.000–60.000 km.' : 'Kiểm tra mức dầu hộp số/cầu ở đúng dải nhiệt độ quy định.')
       };
     }
+    if (major === '3') {
+      if (subCode === '3.2') {
+        return {
+          techBadge: p.steerProfile.steerLabel,
+          principle: 'Trên ' + p.shortName + ', hệ thống lái trang bị ' + p.steerProfile.steerLabel + (f.layoutDesc ? ' (' + f.layoutDesc + ')' : '') + '.',
+          tip: p.steerProfile.isHydraulic
+            ? 'Kiểm tra mức dầu trợ lực lái, độ căng dây đai bơm trợ lực và phớt thước lái định kỳ.'
+            : 'Xe dùng trợ lực điện EPS (không có bình dầu trợ lực); cần hiệu chuẩn điểm 0 cảm biến góc lái (SAS) sau khi tháo ắc-quy hoặc chỉnh thước lái.'
+        };
+      }
+      if (subCode === '3.3') {
+        return {
+          techBadge: (f.tireSpec || 'Bánh xe & Lốp chuẩn hãng') + ' • Khung gầm ' + (f.bodyType ? f.bodyType.split('•')[0].trim() : 'chuẩn'),
+          principle: 'Thông số lốp & mâm chuẩn trên ' + p.shortName + ': ' + (f.tireSpec || 'theo tem thông số cửa lái') + '. Kết cấu thân vỏ: ' + (f.bodyType || 'khung gầm tiêu chuẩn') + '.',
+          tip: 'Bơm đúng áp suất lốp tiêu chuẩn, đảo lốp mỗi 10.000 km và cân chỉnh góc đặt bánh xe 3D.'
+        };
+      }
+      return {
+        techBadge: 'Treo trước: ' + p.suspProfile.frontSusp + ' • Treo sau: ' + p.suspProfile.rearSusp,
+        principle: 'Cấu hình hệ thống treo trên ' + p.shortName + ': Phía trước dùng ' + p.suspProfile.frontSusp + ', phía sau dùng ' + p.suspProfile.rearSusp + (f.bodyType ? ' trên nền tảng ' + f.bodyType : '') + '.',
+        tip: p.suspProfile.hasAirSusp
+          ? 'Bắt buộc bật chế độ Kích nâng (Jack Mode) trước khi nâng xe lên cầu để tránh hỏng bầu hơi khí nén.'
+          : (p.suspProfile.hasLeafSpring ? 'Bơm mỡ ắc nhíp và kiểm tra độ chặt quang nhíp định kỳ khi chở tải.' : 'Siết bu-lông cao su càng A / đa liên kết ở trạng thái xe hạ tải tự nhiên.')
+      };
+    }
+    if (major === '4') {
+      return {
+        techBadge: p.brakeProfile.wheelLabel + ' • ' + p.brakeProfile.boosterLabel,
+        principle: 'Cấu hình phanh trên ' + p.shortName + ': ' + p.brakeProfile.wheelLabel + '. Hệ thống trợ lực & điều khiển: ' + p.brakeProfile.boosterLabel + '.',
+        tip: p.brakeProfile.isAirBrake
+          ? 'Xả nước ngưng tụ bình tích khí nén hàng ngày; khóa chốt cơ lò xo bầu phanh lốc-kê trước khi tháo.'
+          : (p.brakeProfile.hasEpb ? 'Bắt buộc kích hoạt EPB Maintenance Mode trên máy chẩn đoán trước khi ép piston thay má phanh sau.' : 'Kiểm tra độ dày má phanh, độ đảo đĩa và thay dầu phanh DOT định kỳ 2 năm/40.000 km.')
+      };
+    }
+    return {
+      techBadge: p.shortName + ' (' + p.cat + ' • ' + f.layoutCode + ')',
+      principle: 'Hệ thống điều khiển, tiện nghi và an toàn trên ' + p.name + ' (' + (f.engine || p.cat) + ').',
+      tip: 'Luôn quét toàn bộ hệ thống ECU (Full System Scan) trước và sau khi tháo giắc điện.'
+    };
+  }
+
+  function isSubsystemAllowedForCategory(origBtnText, cat, profile) {
+    const txt = String(origBtnText || '').trim();
+    const low = txt.toLowerCase();
+    const codeMatch = txt.match(/^(\d+\.\d+)\./);
+    const code = codeMatch ? codeMatch[1] : '';
+    const tType = profile && profile.transType ? profile.transType : (cat === 'EV' ? 'EV_SINGLE' : 'AT');
+    const isAwd = !!(profile && profile.isAwd4wd);
+
+    // Lọc chính xác Cụm 2 (Truyền lực & Hộp số) theo đúng loại hộp số & hệ dẫn động của xe
+    if (code && code.startsWith('2.')) {
+      if (code === '2.1') return tType === 'AT';
+      if (code === '2.2') return true;
+      if (code === '2.3') return tType === 'MT';
+      if (code === '2.4') return tType === 'CVT' || tType === 'DCT';
+      if (code === '2.5') return isAwd;
+    }
+
+    if (cat === 'EV') {
+      if (code && code.startsWith('1.')) {
+        return code === '1.8' || /xe điện|\bbev\b|pin hv|inverter|motor|mô-tơ|động lực điện/.test(low);
+      }
+      if (/trục khuỷu|pít-tông|phân phối khí|phun xăng|đánh lửa|bugi|turbo|khí xả|diesel|common rail|bình xăng/.test(low)) return false;
+      return true;
+    }
+    if (cat === 'DIESEL') {
+      if (code === '1.3' || code === '1.6' || code === '1.8') return false;
+      if (/phun xăng|\bgdi\b|d-4s|đánh lửa|\bcop\b|bugi đánh lửa|xe điện|\bbev\b|pin hv|động lực điện|quản lý nhiệt pin|quản lý nhiệt ev/.test(low) && !/hvac|điều hòa/.test(low)) return false;
+      return true;
+    }
+    if (cat === 'ICE') {
+      if (code === '1.8' || code === '1.9') return false;
+      if (/xe điện|\bbev\b|pin hv|động lực điện|diesel|common rail|\bcrdi\b|quản lý nhiệt pin/.test(low) && !/hvac|điều hòa/.test(low)) return false;
+      return true;
+    }
+    if (cat === 'HYBRID') {
+      if (code === '1.9' || /diesel|common rail|\bcrdi\b/.test(low)) return false;
+      return true;
+    }
+    return true;
+  }
+
+  function getAdaptiveSubsystemTitle(code, origTitle, profile) {
+    if (!profile) return (GENERIC_SUBSYSTEM_TITLES[code] && GENERIC_SUBSYSTEM_TITLES[code].vi) || origTitle;
+    if (GENERIC_SUBSYSTEM_TITLES[code]) return GENERIC_SUBSYSTEM_TITLES[code].vi;
+    if (code === '2.2' && profile.cat === 'EV') return '2.2. Hộp giảm tốc Đơn cấp, Bộ Vi sai & Bán trục EV';
+    if (code === '2.4') {
+      return profile.transType === 'DCT'
+        ? '2.4. Hộp số Ly hợp kép (DCT)'
+        : '2.4. Hộp số Biến thiên Vô cấp (CVT / e-CVT)';
+    }
+    if (code === '2.5' && profile.cat === 'EV') return '2.5. Dẫn động 2 cầu Điện tử (e-AWD 2 Mô-tơ Trước/Sau)';
+    if (code === '3.1') {
+      if (profile.suspProfile.hasAirSusp) return '3.1. Hệ thống Treo Độc lập & Treo Khí nén (Air Suspension)';
+      if (profile.suspProfile.hasLeafSpring) return '3.1. Hệ thống Treo Phụ thuộc Nhíp lá & Giảm chấn Thủy lực';
+      return '3.1. Hệ thống Treo Độc lập (' + profile.suspProfile.frontSusp.replace('Độc lập ', '') + ' / ' + profile.suspProfile.rearSusp.replace('Độc lập ', '').replace('Bán độc lập ', '') + ')';
+    }
+    if (code === '3.2') {
+      return profile.steerProfile.isHydraulic
+        ? '3.2. Hệ thống Lái Trợ lực Thủy lực (HPS) & Cơ cấu Lái'
+        : '3.2. Hệ thống Lái Trợ lực Điện (EPS) & Cảm biến Góc lái';
+    }
+    if (code === '4.1') {
+      if (profile.brakeProfile.isAirBrake) return '4.1. Cơ cấu Phanh Tang trống & Cam ép Khí nén';
+      if (profile.brakeProfile.hasRearDrum) return '4.1. Cơ cấu Phanh Đĩa trước & Phanh Tang trống sau';
+      return '4.1. Cơ cấu Phanh Đĩa 4 bánh (Thông gió / Đĩa đặc)';
+    }
+    if (code === '4.2') {
+      if (profile.brakeProfile.isAirBrake) return '4.2. Dẫn động Phanh Khí nén 2 dòng & Bầu phanh Lốc-kê';
+      if (profile.cat === 'EV' || profile.cat === 'HYBRID') return '4.2. Trợ lực Phanh Điện tử (E-Booster) & Phanh Tái sinh';
+      if (profile.cat === 'DIESEL') return '4.2. Dẫn động Phanh Thủy lực & Bơm Chân không (Vacuum Pump)';
+      return '4.2. Dẫn động Phanh Thủy lực & Bầu Trợ lực Chân không';
+    }
+    if (code === '4.3' && profile.brakeProfile.hasEpb) {
+      return '4.3. Hệ thống ABS / ESC & Phanh tay Điện tử (EPB / Auto Hold)';
+    }
+    return origTitle;
+  }
     if (major === '3') {
       return {
         techBadge: (f.chassis || 'Hệ thống Treo, Lái & Bánh xe') + (f.tireSpec ? ' • Lốp: ' + f.tireSpec : ''),
@@ -10164,12 +10349,191 @@ window.addEventListener('load', initApp);
       };
     }
 
-    const ctMap = {
-      '2': ['Mặt cắt Hệ thống Truyền lực & Hộp số (' + p.shortName + ')', f.transmission || 'Truyền lực & Hộp số', 'Biến mô / Ly hợp đầu vào', 'Cụm bánh răng / Trục sơ cấp', 'Bộ đồng tốc / Ly hợp ướt', 'Thân van / Cần đi số', 'Bộ vi sai & Cầu chủ động', 'Bán trục / Trục các-đăng'],
-      '3': ['Mặt cắt Hệ thống Treo & Lái (' + p.shortName + ')', f.chassis || 'Treo & Lái', 'Bát bèo / Quang nhíp', 'Lò xo trụ / Nhíp lá', 'Giảm chấn thủy lực', 'Càng điều khiển & Rô-tuyn', 'Trợ lực lái (EPS / Thủy lực)', 'Thước lái & Thanh kéo'],
-      '4': ['Mặt cắt Hệ thống Phanh (' + p.shortName + ')', f.chassis || 'Phanh & ABS', 'Đĩa phanh / Tang trống', 'Cảm biến tốc độ ABS', 'Má phanh ma sát', 'Pít-tông / Bầu phanh', 'Phanh tay điện tử / Lốc-kê', 'Đường dầu / Khí nén 2 dòng']
-    };
-    const ct = ctMap[major] || [
+    if (major === '2') {
+      if (subCode === '2.1') {
+        return {
+          title: 'Mặt cắt Hộp số Tự động Hành tinh (AT) & Biến mô Thủy lực',
+          subtitle: (f.transmission || p.transShortLabel) + ' • ' + p.shortName,
+          svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+            '<ellipse cx="185" cy="175" rx="68" ry="96" fill="#1e293b" stroke="#38bdf8" stroke-width="3"/>' +
+            '<ellipse cx="185" cy="175" rx="44" ry="66" fill="#0c4a6e" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3"/>' +
+            '<rect x="135" y="102" width="18" height="146" rx="4" fill="#10b981"/>' +
+            '<rect x="253" y="164" width="380" height="22" fill="url(#amSteel)" stroke="#334155" stroke-width="1.5"/>' +
+            '<rect x="315" y="96" width="95" height="158" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/>' +
+            '<circle cx="362" cy="135" r="22" fill="url(#amSteel)" stroke="#f59e0b" stroke-width="2"/>' +
+            '<circle cx="362" cy="175" r="16" fill="#0284c7" stroke="#e0f2fe" stroke-width="2"/>' +
+            '<circle cx="362" cy="215" r="22" fill="url(#amSteel)" stroke="#f59e0b" stroke-width="2"/>' +
+            '<rect x="445" y="96" width="120" height="158" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="2.5"/>' +
+            '<path d="M465,112 L465,238 M482,112 L482,238 M499,112 L499,238 M525,112 L525,238 M542,112 L542,238" stroke="#f59e0b" stroke-width="4"/>' +
+            '<rect x="315" y="272" width="250" height="44" rx="8" fill="#1e293b" stroke="#eab308" stroke-width="2"/>' +
+            '<text x="440" y="298" text-anchor="middle" font-size="11" font-weight="bold" fill="#fde047">THÂN VAN THỦY LỰC & SOLENOID PWM</text>' +
+            pin(144, 132, 1, 130, 56, 'Ly hợp khóa Biến mô (Lock-up)') +
+            pin(205, 135, 2, 265, 56, 'Bánh bơm – Tua-bin – Stator biến mô') +
+            pin(362, 135, 3, 455, 56, 'Bộ bánh răng Hành tinh (Mặt trời – Hành tinh – Bao)') +
+            pin(492, 145, 4, 655, 95, 'Bộ ly hợp nhiều đĩa ướt & Phanh dải') +
+            pin(440, 272, 5, 655, 278, 'Thân van (Valve Body) & Van điện từ') +
+            pin(605, 175, 6, 655, 185, 'Trục thứ cấp & Truyền lực chính') +
+          '</svg>',
+          legend: [
+            { num: 1, name: 'Ly hợp khóa biến mô (TCC)', desc: 'Khóa cứng cơ khí ở tốc độ ổn định giúp chống trượt & tiết kiệm nhiên liệu.' },
+            { num: 2, name: 'Biến mô thủy lực 3 phần tử', desc: 'Khuếch đại mô-men xoắn khi khởi hành và dập tắt dao động xoắn.' },
+            { num: 3, name: 'Các bộ bánh răng hành tinh', desc: 'Tạo nhiều tỷ số truyền tiến/lùi thông qua khóa các phần tử.' },
+            { num: 4, name: 'Bộ ly hợp nhiều đĩa ướt', desc: 'Đóng/ngắt êm các cấp số bằng áp suất dầu thủy lực ATF.' },
+            { num: 5, name: 'Thân van & Solenoid điều áp', desc: 'Nhận lệnh từ TCU điều chỉnh chính xác thời điểm sang số.' },
+            { num: 6, name: 'Trục ra & Truyền lực chính', desc: 'Đưa mô-men xoắn tới bộ vi sai và các bánh xe chủ động.' }
+          ]
+        };
+      }
+      if (subCode === '2.2') {
+        const isEvDiff = p.cat === 'EV';
+        return {
+          title: isEvDiff ? 'Mặt cắt Hộp giảm tốc Đơn cấp, Vi sai & Bán trục EV' : 'Mặt cắt Cầu chủ động, Bộ Vi sai & Bán trục Đồng tốc',
+          subtitle: (f.transmission || p.transShortLabel) + ' • Dẫn động ' + f.layoutCode,
+          svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+            '<rect x="90" y="164" width="210" height="22" fill="url(#amSteel)" stroke="#334155"/>' +
+            '<rect x="500" y="164" width="210" height="22" fill="url(#amSteel)" stroke="#334155"/>' +
+            '<circle cx="155" cy="175" r="22" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>' +
+            '<circle cx="645" cy="175" r="22" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>' +
+            '<rect x="300" y="95" width="200" height="160" rx="22" fill="#0f172a" stroke="#38bdf8" stroke-width="3"/>' +
+            '<rect x="322" y="110" width="24" height="130" rx="4" fill="#f59e0b"/>' +
+            '<circle cx="400" cy="175" r="46" fill="#1e293b" stroke="#10b981" stroke-width="2.5"/>' +
+            '<circle cx="400" cy="148" r="14" fill="url(#amSteel)"/>' +
+            '<circle cx="400" cy="202" r="14" fill="url(#amSteel)"/>' +
+            '<circle cx="372" cy="175" r="14" fill="#0284c7"/>' +
+            '<circle cx="428" cy="175" r="14" fill="#0284c7"/>' +
+            pin(334, 130, 1, 225, 65, isEvDiff ? 'Bánh răng giảm tốc 1 cấp' : 'Bánh răng Vành chậu – Quả dứa') +
+            pin(400, 130, 2, 400, 56, 'Vỏ hộp Vi sai (Differential Case)') +
+            pin(400, 148, 3, 575, 65, 'Bánh răng Hành tinh vi sai') +
+            pin(428, 175, 4, 585, 292, 'Bánh răng Bán trục (Side Gears)') +
+            pin(155, 175, 5, 165, 292, 'Khớp đồng tốc CV & Chụp bụi láp') +
+            pin(620, 175, 6, 650, 115, 'Bán trục truyền động tới bánh xe') +
+          '</svg>',
+          legend: [
+            { num: 1, name: isEvDiff ? 'Bộ bánh răng giảm tốc đơn cấp' : 'Truyền lực chính (Vành chậu – Quả dứa)', desc: 'Tăng mô-men xoắn và giảm tốc độ quay trước khi chia ra 2 bánh.' },
+            { num: 2, name: 'Vỏ hộp vi sai', desc: 'Quay đồng tốc cùng bánh răng vành chậu, mang trục chữ thập.' },
+            { num: 3, name: 'Bánh răng hành tinh vi sai', desc: 'Tự quay quanh trục khi xe vào cua để bù chênh lệch tốc độ 2 bánh.' },
+            { num: 4, name: 'Bánh răng bán trục', desc: 'Ăn khớp trực tiếp với then hoa đầu trong của 2 bán trục.' },
+            { num: 5, name: 'Khớp đồng tốc CV (Bi láp)', desc: 'Truyền mô-men đều khi bánh dẫn hướng đánh lái và nhún treo.' },
+            { num: 6, name: 'Bán trục chủ động', desc: 'Truyền lực kéo cuối cùng ra moay-ơ bánh xe.' }
+          ]
+        };
+      }
+    }
+
+    if (major === '3') {
+      if (subCode === '3.2') {
+        const isHyd = p.steerProfile.isHydraulic;
+        return {
+          title: isHyd ? 'Mặt cắt Hệ thống Lái Trợ lực Thủy lực (HPS)' : 'Mặt cắt Thước lái Thanh răng – Bánh răng & Trợ lực Điện (EPS)',
+          subtitle: p.steerProfile.steerLabel + ' • ' + p.shortName,
+          svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+            '<circle cx="240" cy="78" r="34" fill="none" stroke="#94a3b8" stroke-width="6"/>' +
+            '<line x1="240" y1="112" x2="290" y2="195" stroke="#cbd5e1" stroke-width="7"/>' +
+            '<rect x="165" y="195" width="470" height="28" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>' +
+            '<rect x="200" y="202" width="400" height="14" fill="url(#amSteel)"/>' +
+            '<line x1="85" y1="209" x2="165" y2="209" stroke="#f59e0b" stroke-width="6"/>' +
+            '<line x1="635" y1="209" x2="715" y2="209" stroke="#f59e0b" stroke-width="6"/>' +
+            (isHyd
+              ? '<rect x="445" y="95" width="95" height="62" rx="10" fill="#422006" stroke="#f59e0b" stroke-width="2.5"/><text x="492" y="130" text-anchor="middle" font-size="11" font-weight="bold" fill="#fde047">BƠM THỦY LỰC</text><path d="M465,157 L465,195 M515,157 L515,195" stroke="#eab308" stroke-width="4"/>'
+              : '<rect x="445" y="150" width="110" height="46" rx="10" fill="#0c4a6e" stroke="#10b981" stroke-width="2.5"/><text x="500" y="177" text-anchor="middle" font-size="11" font-weight="bold" fill="#6ee7b7">MÔ-TƠ EPS</text>') +
+            pin(240, 62, 1, 145, 56, 'Vô-lăng & Trục lái hấp thụ xung') +
+            pin(285, 182, 2, 145, 132, 'Cảm biến Mô-men & Góc lái (SAS)') +
+            pin(310, 209, 3, 310, 295, 'Cơ cấu Thanh răng – Bánh răng') +
+            pin(500, isHyd ? 115 : 165, 4, 625, 92, isHyd ? 'Bơm trợ lực & Van chia dầu' : 'Mô-tơ điện EPS & Hộp điều khiển') +
+            pin(135, 209, 5, 135, 295, 'Rô-tuyn lái trong & Chụp bụi') +
+            pin(685, 209, 6, 655, 295, 'Rô-tuyn lái ngoài & Ngõng moay-ơ') +
+          '</svg>',
+          legend: [
+            { num: 1, name: 'Vô-lăng & Trục lái', desc: 'Truyền góc đánh lái từ người lái xuống cụm cảm biến & thước lái.' },
+            { num: 2, name: 'Cảm biến mô-men & Góc lái SAS', desc: 'Đo lực vặn và góc xoay gửi về ECU điều chỉnh trợ lực.' },
+            { num: 3, name: 'Thanh răng – Bánh răng', desc: 'Biến chuyển động quay thành chuyển động tịnh tiến kéo 2 bánh.' },
+            { num: 4, name: isHyd ? 'Bơm thủy lực & Van phân phối' : 'Mô-tơ trợ lực điện EPS', desc: isHyd ? 'Tạo áp suất dầu đẩy pít-tông trợ lực trong thước lái.' : 'Hỗ trợ lực đánh lái biến thiên theo tốc độ xe (không dùng dầu).' },
+            { num: 5, name: 'Rô-tuyn lái trong & Chụp bụi', desc: 'Khớp cầu cho phép thước lái dịch chuyển khi hệ thống treo nhún.' },
+            { num: 6, name: 'Rô-tuyn lái ngoài', desc: 'Nối thanh kéo với ngõng moay-ơ để điều chỉnh độ chụm (Toe).' }
+          ]
+        };
+      }
+      return {
+        title: 'Mặt cắt Hệ thống Treo (' + p.suspProfile.frontSusp + ' / ' + p.suspProfile.rearSusp + ')',
+        subtitle: p.shortName + ' • ' + (f.bodyType || 'Khung gầm tiêu chuẩn'),
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          '<rect x="120" y="75" width="560" height="32" rx="8" fill="url(#amHatch)" stroke="#94a3b8" stroke-width="2"/>' +
+          '<rect x="215" y="107" width="36" height="150" rx="6" fill="url(#amSteel)" stroke="#38bdf8" stroke-width="2"/>' +
+          '<path d="M202,125 L264,138 L202,152 L264,166 L202,180 L264,194" fill="none" stroke="#f59e0b" stroke-width="5"/>' +
+          '<polygon points="233,252 385,265 385,282 233,274" fill="#1e293b" stroke="#10b981" stroke-width="2.5"/>' +
+          '<rect x="145" y="210" width="56" height="105" rx="14" fill="#0f172a" stroke="#cbd5e1" stroke-width="3"/>' +
+          '<path d="M455,215 Q565,265 675,215" fill="none" stroke="#38bdf8" stroke-width="7"/>' +
+          '<rect x="545" y="115" width="38" height="125" rx="8" fill="#0c4a6e" stroke="#38bdf8" stroke-width="2.5"/>' +
+          pin(233, 92, 1, 145, 46, 'Ụ giảm chấn trên (Bát bèo)') +
+          pin(233, 158, 2, 120, 148, p.suspProfile.hasAirSusp ? 'Bầu hơi Khí nén / Lò xo' : 'Lò xo trụ & Ty giảm chấn') +
+          pin(315, 268, 3, 315, 326, 'Càng điều khiển (Càng A) & Bạc cao su') +
+          pin(173, 255, 4, 125, 326, 'Ngõng trục & Bi moay-ơ bánh xe') +
+          pin(564, 175, 5, 655, 135, p.suspProfile.hasLeafSpring ? 'Nhíp lá & Giảm chấn sau' : 'Hệ thống treo sau (' + p.suspProfile.rearSusp.slice(0, 18) + ')') +
+          pin(565, 240, 6, 655, 295, 'Thanh cân bằng ngang (Stabilizer Bar)') +
+        '</svg>',
+        legend: [
+          { num: 1, name: 'Bát bèo & Ụ giảm chấn trên', desc: 'Liên kết đỉnh giảm xóc với thân xe và triệt tiêu rung động.' },
+          { num: 2, name: p.suspProfile.hasAirSusp ? 'Bầu hơi khí nén & Giảm chấn' : 'Lò xo đàn hồi & Giảm chấn thủy lực', desc: 'Hấp thụ xung lực mặt đường và dập tắt dao động thân xe.' },
+          { num: 3, name: 'Càng điều khiển & Cao su càng', desc: 'Định vị động học bánh xe theo phương ngang và dọc.' },
+          { num: 4, name: 'Ngõng trục & Bi moay-ơ', desc: 'Đỡ toàn bộ tải trọng bánh xe và tích hợp vành từ cảm biến ABS.' },
+          { num: 5, name: 'Kết cấu treo sau', desc: p.suspProfile.rearSusp + ' tối ưu êm ái và bám đường.' },
+          { num: 6, name: 'Thanh cân bằng & Rô-tuyn', desc: 'Chống nghiêng thân xe khi vào cua tốc độ cao.' }
+        ]
+      };
+    }
+
+    if (major === '4') {
+      const isAirBrk = p.brakeProfile.isAirBrake;
+      return {
+        title: isAirBrk ? 'Mặt cắt Hệ thống Phanh Khí nén 2 dòng & Bầu phanh Lốc-kê' : 'Mặt cắt Hệ thống Phanh Đĩa Thủy lực, Trợ lực & ABS/ESC',
+        subtitle: p.brakeProfile.wheelLabel + ' • ' + p.shortName,
+        svg: '<svg viewBox="0 0 800 360" class="w-full h-auto rounded-xl">' + defs +
+          (isAirBrk
+            ? '<rect x="85" y="95" width="130" height="65" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/><text x="150" y="132" text-anchor="middle" font-size="11" font-weight="bold" fill="#7dd3fc">MÁY NÉN KHÍ</text>' +
+              '<rect x="85" y="210" width="150" height="75" rx="28" fill="#0c4a6e" stroke="#10b981" stroke-width="2.5"/><text x="160" y="252" text-anchor="middle" font-size="11" font-weight="bold" fill="#6ee7b7">BÌNH TÍCH ÁP 8 BAR</text>' +
+              '<rect x="330" y="140" width="120" height="95" rx="14" fill="#422006" stroke="#f59e0b" stroke-width="2.5"/><text x="390" y="192" text-anchor="middle" font-size="11" font-weight="bold" fill="#fde047">BẦU LỐC-KÊ</text>' +
+              '<circle cx="615" cy="185" r="82" fill="#0f172a" stroke="#94a3b8" stroke-width="4"/><circle cx="615" cy="185" r="58" fill="none" stroke="#ef4444" stroke-width="10" stroke-dasharray="110 45"/>' +
+              '<path d="M215,128 L295,128 L295,245 L235,245 M235,245 L330,188 M450,188 L535,188" stroke="#38bdf8" stroke-width="4" fill="none"/>' +
+              pin(150, 105, 1, 150, 56, 'Máy nén khí 2 xi-lanh & Bầu sấy khí') +
+              pin(160, 220, 2, 160, 326, 'Bình chứa khí nén 2 dòng (6,5–8,0 bar)') +
+              pin(295, 165, 3, 325, 72, 'Tổng phanh chân & Van bảo vệ 4 mạch') +
+              pin(390, 150, 4, 465, 72, 'Bầu phanh hơi kép (Lốc-kê lò xo)') +
+              pin(615, 130, 5, 635, 56, 'Má phanh & Tang trống Ø 400 mm') +
+              pin(615, 240, 6, 635, 326, 'Cam ép chữ S & Cảm biến ABS bánh xe')
+            : '<circle cx="155" cy="145" r="56" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/><text x="155" y="149" text-anchor="middle" font-size="10" font-weight="bold" fill="#7dd3fc">TRỢ LỰC PHANH</text>' +
+              '<rect x="211" y="131" width="95" height="28" rx="6" fill="url(#amSteel)" stroke="#f59e0b" stroke-width="2"/>' +
+              '<rect x="365" y="112" width="115" height="72" rx="10" fill="#0c4a6e" stroke="#10b981" stroke-width="2.5"/><text x="422" y="152" text-anchor="middle" font-size="11" font-weight="bold" fill="#6ee7b7">BỘ ĐIỀU BIẾN ABS/ESC</text>' +
+              '<circle cx="625" cy="185" r="82" fill="url(#amSteel)" stroke="#64748b" stroke-width="3"/><circle cx="625" cy="185" r="34" fill="#0f172a" stroke="#94a3b8" stroke-width="2"/>' +
+              '<rect x="528" y="135" width="46" height="98" rx="10" fill="#7f1d1d" stroke="#ef4444" stroke-width="2.5"/>' +
+              '<path d="M306,145 L365,145 M480,145 L528,165" stroke="#eab308" stroke-width="4" fill="none"/>' +
+              pin(155, 95, 1, 155, 52, p.cat === 'EV' ? 'Trợ lực điện E-Booster' : 'Bầu trợ lực phanh') +
+              pin(258, 131, 2, 275, 52, 'Xi-lanh phanh chính 2 dòng') +
+              pin(422, 112, 3, 422, 52, 'Cụm van thủy lực ABS / ESC') +
+              pin(545, 145, 4, 485, 295, 'Cùm phanh (Caliper) & Pít-tông') +
+              pin(625, 112, 5, 655, 52, 'Đĩa phanh thông gió & Má phanh') +
+              pin(545, 222, 6, 655, 315, p.brakeProfile.hasEpb ? 'Mô-tơ Phanh tay điện tử EPB' : 'Cảm biến tốc độ ABS')) +
+        '</svg>',
+        legend: isAirBrk
+          ? [
+              { num: 1, name: 'Máy nén khí & Bầu sấy khí', desc: 'Tạo khí nén sạch, tách ẩm chống đóng băng/kẹt van.' },
+              { num: 2, name: 'Bình tích khí nén 2 dòng', desc: 'Duy trì áp suất làm việc 6,5–8,0 bar cho cầu trước & sau độc lập.' },
+              { num: 3, name: 'Tổng phanh & Van bảo vệ 4 ngả', desc: 'Cô lập mạch bị xì hơi để giữ an toàn phanh các mạch còn lại.' },
+              { num: 4, name: 'Bầu phanh hơi kép (Lốc-kê)', desc: 'Kết hợp buồng phanh công tác và lò xo tích năng phanh dừng.' },
+              { num: 5, name: 'Tang trống & Má phanh chịu tải', desc: 'Diện tích ma sát lớn chuyên dụng cho xe tải trung/nặng.' },
+              { num: 6, name: 'Cam ép chữ S & ABS', desc: 'Ép guốc phanh bung ra tang trống và chống bó cứng bánh xe.' }
+            ]
+          : [
+              { num: 1, name: p.brakeProfile.boosterLabel.split('(')[0].trim(), desc: p.brakeProfile.boosterLabel },
+              { num: 2, name: 'Xi-lanh phanh chính (Master Cylinder)', desc: 'Tạo áp suất thủy lực 2 dòng chéo nhau đảm bảo an toàn kép.' },
+              { num: 3, name: 'Bộ điều biến thủy lực ABS / ESC', desc: 'Điều tiết áp suất từng bánh chống bó cứng và ổn định thân xe.' },
+              { num: 4, name: 'Cùm phanh & Pít-tông', desc: 'Ép má phanh kẹp chặt hai mặt đĩa phanh khi đạp phanh.' },
+              { num: 5, name: 'Đĩa phanh & Má phanh', desc: 'Biến động năng của xe thành nhiệt năng và tản nhiệt nhanh.' },
+              { num: 6, name: p.brakeProfile.hasEpb ? 'Mô-tơ Phanh tay điện tử EPB' : 'Cảm biến tốc độ bánh xe ABS', desc: p.brakeProfile.hasEpb ? 'Hỗ trợ đỗ xe tự động & Auto Hold.' : 'Đo tốc độ góc từng bánh xe gửi về ECU phanh.' }
+            ]
+      };
+    }
+
+    const ct = [
       'Sơ đồ Cắt Kỹ Thuật Hệ thống ' + subCode + ' (' + p.shortName + ')',
       p.shortName + ' • ' + p.cat + ' • ' + f.layoutCode,
       'Cảm biến đầu vào', 'Cụm điều khiển / Bơm trung tâm', 'Cơ cấu chấp hành chính',
@@ -10300,6 +10664,17 @@ window.addEventListener('load', initApp);
       if (subCode === '1.9' && !/crdi/i.test(profile.dieselTechName)) {
         txt = txt.replace(/\bCRDi\b/g, 'Diesel cao áp');
       }
+      if (subCode === '2.4' && profile.transType === 'DCT') {
+        txt = txt.replace(/Hộp số Vô cấp \(CVT\) & Ly hợp kép \(DCT\)|Hộp số Vô cấp \(CVT\)/gi, 'Hộp số Ly hợp kép (DCT)');
+      } else if (subCode === '2.4' && profile.transType === 'CVT') {
+        txt = txt.replace(/Hộp số Vô cấp \(CVT\) & Ly hợp kép \(DCT\)/gi, 'Hộp số Biến thiên Vô cấp (CVT)');
+      }
+      if (subCode && subCode.startsWith('3.') && !profile.steerProfile.isHydraulic) {
+        txt = txt.replace(/bơm trợ lực lái thủy lực|dầu trợ lực lái/gi, 'mô-tơ trợ lực lái điện (EPS)');
+      }
+      if (subCode && subCode.startsWith('4.') && profile.brakeProfile.isAirBrake) {
+        txt = txt.replace(/dầu phanh DOT\s*[34]?/gi, 'khí nén phanh hơi 2 dòng (6,5–8,0 bar)');
+      }
       if (el.textContent !== txt) el.textContent = txt;
     });
   }
@@ -10315,14 +10690,17 @@ window.addEventListener('load', initApp);
       if (el.closest('#amVehicleSubTechBox, #amTechCutawayCard') || el.tagName === 'BUTTON') return false;
       if (el.children.length > 1) return false;
       const t = (el.textContent || '').trim();
-      return t.startsWith(subCode + '. ') && t.length < 130;
+      return t.startsWith(subCode + '. ') && t.length < 150;
     });
     const mainHeading = headings[0];
     if (!mainHeading) return;
 
+    const adaptiveHeading = getAdaptiveSubsystemTitle(subCode, origText, profile);
+    if (adaptiveHeading && mainHeading.textContent.trim() !== adaptiveHeading) {
+      mainHeading.textContent = adaptiveHeading;
+    }
     const genericDef = GENERIC_SUBSYSTEM_TITLES[subCode];
     if (genericDef) {
-      if (mainHeading.textContent.trim() !== genericDef.vi) mainHeading.textContent = genericDef.vi;
       const subEn = mainHeading.nextElementSibling;
       if (subEn && subEn.id !== 'amVehicleSubTechBox' && subEn.children.length === 0 && /VVT|D-4S|CRDi|Direct Ignition|Turbocharger/i.test(subEn.textContent || '')) {
         if (subEn.textContent.trim() !== genericDef.en) subEn.textContent = genericDef.en;
@@ -10540,12 +10918,12 @@ window.addEventListener('load', initApp);
       const origTitle = btn.dataset.amOrigTitle;
       const codeMatch = origTitle.match(/^(\d+\.\d+)\./);
       const code = codeMatch ? codeMatch[1] : '';
-      const allowed = isSubsystemAllowedForCategory(origTitle, cat);
+      const allowed = isSubsystemAllowedForCategory(origTitle, cat, profile);
 
       btn.style.display = allowed ? '' : 'none';
       if (allowed) {
-        const gen = GENERIC_SUBSYSTEM_TITLES[code];
-        if (gen && btn.textContent.trim() !== gen.vi) btn.textContent = gen.vi;
+        const adaptedLabel = getAdaptiveSubsystemTitle(code, origTitle, profile);
+        if (adaptedLabel && btn.textContent.trim() !== adaptedLabel) btn.textContent = adaptedLabel;
         visibleBtns.push(btn);
         if (isSubsystemButtonActive(btn)) activeVisibleBtn = btn;
       } else {
@@ -10565,10 +10943,15 @@ window.addEventListener('load', initApp);
     const btnGroupContainer = subBtns[0].parentElement;
     if (btnGroupContainer && btnGroupContainer.parentNode) {
       const catLabel = cat === 'EV' ? '⚡ Xe Thuần Điện (EV)' : (cat === 'DIESEL' ? '⛽ Xe Động cơ Dầu (Diesel)' : (cat === 'HYBRID' ? '🔋 Xe Hybrid' : '⛽ Xe Động cơ Xăng (ICE)'));
-      const noticeSig = v.id + '|' + cat + '|' + hiddenCount;
+      const summarySpec = cat === 'EV'
+        ? (profile.transShortLabel + ' • ' + profile.steerProfile.steerLabel.split('(')[0].trim())
+        : (profile.transShortLabel + ' • ' + (profile.isAwd4wd ? 'AWD/4WD' : profile.fields.layoutCode) + ' • ' + profile.suspProfile.frontSusp.replace('Độc lập ', ''));
+      const noticeSig = v.id + '|' + cat + '|' + hiddenCount + '|' + summarySpec;
       let notice = document.getElementById('amVehicleFilterNotice');
-      if (hiddenCount > 0) {
-        const html = '<b>' + catLabel + ' — ' + escHtml(v.shortName) + ':</b> Đã tự động ẩn <b>' + hiddenCount + '</b> hệ thống không tồn tại trên dòng xe này & tùy biến công nghệ thực tế (' + escHtml(cat === 'EV' ? 'Pin HV – Biến tần – Mô-tơ điện' : (cat === 'DIESEL' ? profile.dieselTechName : (profile.valveShortTag + ' • ' + profile.fuelShortTag + ' • ' + profile.intakeShortTag))) + ').';
+      if (hiddenCount > 0 || summarySpec) {
+        const html = '<b>' + catLabel + ' — ' + escHtml(v.shortName) + ':</b> ' +
+          (hiddenCount > 0 ? ('Đã ẩn <b>' + hiddenCount + '</b> hệ thống không có trên xe này • ') : '') +
+          'Cấu hình thực tế: <b>' + escHtml(summarySpec) + '</b>.';
         if (!notice || notice.getAttribute('data-notice-sig') !== noticeSig || !btnGroupContainer.parentNode.contains(notice)) {
           if (notice) notice.remove();
           notice = document.createElement('div');
