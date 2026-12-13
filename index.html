@@ -8529,8 +8529,11 @@ window.addEventListener('load', initApp);
 <!-- Cách dán: GIỮ NGUYÊN code app gốc ở trên, chỉ xóa đoạn ghép cũ rồi dán    -->
 <!-- toàn bộ đoạn này NGAY PHÍA TRÊN thẻ </body> ở cuối file index.html.       -->
 <!-- ========================================================================= -->
+
+<!-- ========================================================================= -->
+<div id="amCloudConfig" data-url="" data-key="" style="display:none"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
+<script id="amCloudCap2Script">
 (function () {
   'use strict';
 
@@ -8550,6 +8553,7 @@ window.addEventListener('load', initApp);
   var LS_SB_KEY = 'am_sb_key_v2';
   var LS_CUSTOM_SUBS = 'am_custom_subsystems_v1';
   var LS_CUSTOM_MEDIA = 'am_custom_media_v2';
+  var LS_DISCOVERED_SUBS = 'am_discovered_subs_v1';
 
   var sbClient = null;
   var currentUser = null;
@@ -9273,12 +9277,19 @@ window.addEventListener('load', initApp);
     );
 
     var isTurbo = /turbo|tăng áp|bi-turbo|vgt|tsi|t-gdi|ecoboost|tkr/.test((engine + ' ' + name).toLowerCase());
-    var hasAirSusp = /khí nén|air suspension|bầu hơi/.test(chasLow);
+    // Tách riêng phần mô tả hệ thống treo (trước chữ "phanh/brake") để không nhận nhầm "phanh khí nén" thành "treo khí nén"
+    var suspPart = chasLow.split(/phanh|brake/i)[0] || chasLow;
+    var hasAirSusp = /treo khí nén|giảm xóc khí nén|air suspension|airmatic|bầu hơi treo|bóng hơi/.test(chasLow)
+      || (/khí nén|bầu hơi/.test(suspPart) && !/nhíp lá|nhíp bán elip|macpherson|thanh xoắn/.test(suspPart));
     var hasLeafSpring = /nhíp lá|nhíp bán elip|leaf spring|kamaz/.test(chasLow);
     var isHydraulicSteer = /trợ lực thủy lực|\bhps\b|kamaz|dầu trợ lực lái/.test((chasLow + ' ' + JSON.stringify((v && v.fluids) || [])).toLowerCase());
-    var isAirBrake = /khí nén|phanh hơi|tang trống 400|kamaz/.test(chasLow);
+    var isAirBrake = /phanh.*khí nén|dẫn động khí nén|phanh hơi|tang trống 400|kamaz/.test(chasLow);
     var hasRearDrum = !isAirBrake && /tang trống sau|trước đĩa.*sau tang trống/.test(chasLow);
     var hasEpb = !isAirBrake && !hasRearDrum && (/epb|auto hold|phanh tay điện tử/.test(chasLow) || powertrain === 'EV');
+    var isHeavyTruck = /kamaz|howo|hino|fuso|dongfeng|jac|xe tải|tải trung|tải nặng|đầu kéo|xe ben/.test(allLow + ' ' + chasLow);
+    var hasAirbag = !isHeavyTruck || /túi khí|airbag|\bsrs\b/.test(allLow + ' ' + chasLow);
+    var hasEvThermal = powertrain === 'EV' || powertrain === 'HYBRID';
+    var hasAdas = !isHeavyTruck || /adas|radar|camera 360|cảnh báo lệch làn|phanh khẩn cấp|safety sense|sensing|i-activsense/.test(allLow + ' ' + chasLow);
 
     var frontSusp = /tay đòn kép|double wishbone/.test((chasLow.split('sau')[0] || chasLow))
       ? 'Tay đòn kép'
@@ -9307,26 +9318,467 @@ window.addEventListener('load', initApp);
       isAirBrake: isAirBrake,
       hasRearDrum: hasRearDrum,
       hasEpb: hasEpb,
+      isHeavyTruck: isHeavyTruck,
+      hasAirbag: hasAirbag,
+      hasEvThermal: hasEvThermal,
+      hasAdas: hasAdas,
       frontSusp: frontSusp,
       rearSusp: rearSusp
     };
   }
 
   /* -------------------------------------------------------------------------
-   * 8. CÁCH 2: NẠP & HIỂN THỊ JSON CẤU TẠO RIÊNG CHO TỪNG XE (MỤC 1)
+   * 8. CÁCH 2: NẠP JSON & QUẢN LÝ ẨN/HIỆN TRỰC QUAN CỤM/MỤC RIÊNG CHO TỪNG XE
    * ------------------------------------------------------------------------- */
   function getVehicleCustomConfig(v) {
     var vid = (v && v.id) ? String(v.id) : '';
     var store = loadCustomSubsystemsStore();
     if (vid && store[vid]) return store[vid];
-    if (v && (v.customSubsystems || v.hiddenSubsystems)) {
+    if (v && (v.customSubsystems || v.hiddenSubsystems || v.shownSubsystems || v.hiddenClusters)) {
       return {
         vehicleId: vid,
         hiddenSubsystems: v.hiddenSubsystems || [],
+        shownSubsystems: v.shownSubsystems || [],
+        hiddenClusters: v.hiddenClusters || [],
         customSubsystems: v.customSubsystems || {}
       };
     }
     return null;
+  }
+
+  function loadDiscoveredCatalog() {
+    try {
+      var raw = lsGet(LS_DISCOVERED_SUBS, '{}');
+      var parsed = JSON.parse(raw || '{}');
+      if (parsed && typeof parsed === 'object') {
+        if (!parsed.subs || typeof parsed.subs !== 'object') parsed.subs = {};
+        if (!parsed.clusters || typeof parsed.clusters !== 'object') parsed.clusters = {};
+        return parsed;
+      }
+    } catch (e) {}
+    return { subs: {}, clusters: {} };
+  }
+
+  function saveDiscoveredCatalog(cat) {
+    lsSet(LS_DISCOVERED_SUBS, JSON.stringify(cat || { subs: {}, clusters: {} }));
+  }
+
+  var scriptsScanned = false;
+  var DEFAULT_CLUSTER_NAMES = {
+    '1': 'Động cơ & Hệ thống Động lực',
+    '2': 'Hệ thống Truyền lực & Hộp số',
+    '3': 'Khung gầm – Treo, Lái & Bánh xe',
+    '4': 'Hệ thống Phanh & An toàn Bị động',
+    '5': 'Điện – ECU, Chiếu sáng & Mạng CAN',
+    '6': 'Điều hòa HVAC & Quản lý Nhiệt',
+    '7': 'Thân vỏ & An toàn Chủ động ADAS'
+  };
+
+  function scanAllSubsystemsFromPageScripts(cat) {
+    if (scriptsScanned) return false;
+    scriptsScanned = true;
+    var changed = false;
+
+    Object.keys(DEFAULT_CLUSTER_NAMES).forEach(function (cNum) {
+      if (!cat.clusters[cNum]) {
+        cat.clusters[cNum] = DEFAULT_CLUSTER_NAMES[cNum];
+        changed = true;
+      }
+    });
+
+    // Tự động quét toàn bộ danh sách 26+ hệ thống thuộc cả 7 Cụm trực tiếp từ mã nguồn gốc của trang
+    try {
+      var scripts = Array.from(document.scripts || []);
+      var re = /(['"`])(\d+\.\d+\.\s+[^'"`\r\n]{4,140})\1/g;
+      scripts.forEach(function (sc) {
+        if (!sc || sc.id === 'amCloudCap2Script' || sc.src) return;
+        var text = sc.textContent || '';
+        if (!text || text.length < 200) return;
+        var match;
+        while ((match = re.exec(text)) !== null) {
+          var fullTitle = String(match[2] || '').replace(/\s+/g, ' ').trim();
+          if (!fullTitle || /\$\{|VD:|Tên cấu tạo|mã mục|amFilterOrig/i.test(fullTitle)) continue;
+          var cm = fullTitle.match(/^(\d+)\.(\d+)\.\s+/);
+          if (!cm) continue;
+          var clusterIdx = Number(cm[1]);
+          if (clusterIdx < 1 || clusterIdx > 7) continue;
+          var code = cm[1] + '.' + cm[2];
+          if (!cat.subs[code]) {
+            cat.subs[code] = fullTitle;
+            changed = true;
+          }
+        }
+      });
+    } catch (e) {}
+
+    return changed;
+  }
+
+  function recordDiscoveredFromDom(root) {
+    var cat = loadDiscoveredCatalog();
+    var changed = scanAllSubsystemsFromPageScripts(cat);
+
+    // Ghi nhận danh sách Cụm 1 - Cụm 7
+    var allBtns = Array.from(root.querySelectorAll('button'));
+    allBtns.forEach(function (b) {
+      var txt = (b.dataset.amFilterOrig || b.textContent || '').replace(/\s+/g, ' ').trim();
+      var cm = txt.match(/CỤM\s*(\d+)/i);
+      if (cm && txt.length < 100) {
+        var cNum = cm[1];
+        var cleanClusterName = txt.replace(/CỤM\s*\d+/i, '').trim() || DEFAULT_CLUSTER_NAMES[cNum] || ('Cụm ' + cNum);
+        if (cat.clusters[cNum] !== cleanClusterName) {
+          cat.clusters[cNum] = cleanClusterName;
+          changed = true;
+        }
+      }
+      var sm = txt.match(/^(\d+\.\d+)\.\s*(.+)$/);
+      if (sm) {
+        var code = sm[1];
+        if (!cat.subs[code]) {
+          cat.subs[code] = txt;
+          changed = true;
+        }
+      }
+    });
+
+    // Bổ sung thêm từ biến toàn cục của app gốc nếu đọc được
+    try {
+      var globalSources = [];
+      if (typeof SUBSYSTEMS !== 'undefined') globalSources.push(SUBSYSTEMS);
+      if (typeof window.SUBSYSTEMS !== 'undefined') globalSources.push(window.SUBSYSTEMS);
+      if (typeof CLUSTERS !== 'undefined') globalSources.push(CLUSTERS);
+      if (typeof window.CLUSTERS !== 'undefined') globalSources.push(window.CLUSTERS);
+      if (typeof SYSTEM_CLUSTERS !== 'undefined') globalSources.push(SYSTEM_CLUSTERS);
+      if (typeof window.SYSTEM_CLUSTERS !== 'undefined') globalSources.push(window.SYSTEM_CLUSTERS);
+      globalSources.forEach(function (src) {
+        var list = Array.isArray(src) ? src : (src && typeof src === 'object' ? Object.values(src) : []);
+        list.forEach(function (item) {
+          if (!item || typeof item !== 'object') return;
+          var t = String(item.title || item.name || '').trim();
+          var m = t.match(/^(\d+\.\d+)\./);
+          if (m && !cat.subs[m[1]]) {
+            cat.subs[m[1]] = t;
+            changed = true;
+          }
+          if (Array.isArray(item.subsystems)) {
+            item.subsystems.forEach(function (sub) {
+              var st = String((sub && (sub.title || sub.name)) || '').trim();
+              var sm2 = st.match(/^(\d+\.\d+)\./);
+              if (sm2 && !cat.subs[sm2[1]]) {
+                cat.subs[sm2[1]] = st;
+                changed = true;
+              }
+            });
+          }
+        });
+      });
+    } catch (e) {}
+
+    if (changed) saveDiscoveredCatalog(cat);
+    return cat;
+  }
+
+  function sortSubCodes(a, b) {
+    var pa = String(a).split('.').map(Number);
+    var pb = String(b).split('.').map(Number);
+    if ((pa[0] || 0) !== (pb[0] || 0)) return (pa[0] || 0) - (pb[0] || 0);
+    return (pa[1] || 0) - (pb[1] || 0);
+  }
+
+  function openVisibilityManagerModal() {
+    var root = document.getElementById('mainContent') || document.querySelector('main') || document.body;
+    var v = getActiveVehicle();
+    var p = analyzeVehicle(v);
+    var cat = recordDiscoveredFromDom(root);
+    var curCfg = getVehicleCustomConfig(v) || {};
+    var curHidden = Array.isArray(curCfg.hiddenSubsystems) ? curCfg.hiddenSubsystems : [];
+    var curShown = Array.isArray(curCfg.shownSubsystems) ? curCfg.shownSubsystems : [];
+    var curHiddenClusters = Array.isArray(curCfg.hiddenClusters) ? curCfg.hiddenClusters.map(String) : [];
+    var curCustomSubs = (curCfg.customSubsystems && typeof curCfg.customSubsystems === 'object') ? curCfg.customSubsystems : {};
+
+    // Xác định Cụm đang mở trên màn hình để đánh dấu nổi bật
+    var activeClusterNum = '';
+    var currentSubBtns = Array.from(root.querySelectorAll('button')).filter(function (b) {
+      var orig = b.dataset.amFilterOrig || (b.textContent || '').trim();
+      return /^\d+\.\d+\.\s/.test(orig);
+    });
+    currentSubBtns.forEach(function (b) {
+      var orig = (b.dataset.amFilterOrig || b.textContent || '').trim();
+      var m = orig.match(/^(\d+)\.(\d+)\./);
+      if (m) {
+        cat.subs[m[1] + '.' + m[2]] = orig;
+        if (!activeClusterNum) activeClusterNum = m[1];
+      }
+    });
+
+    // Nhóm TOÀN BỘ các hệ thống theo 7 Cụm (Cụm 1 -> Cụm 7)
+    var allCodes = Object.keys(cat.subs).sort(sortSubCodes);
+    var grouped = {};
+    for (var ci = 1; ci <= 7; ci++) {
+      grouped[String(ci)] = [];
+    }
+    allCodes.forEach(function (code) {
+      var cNum = String(code.split('.')[0] || '');
+      if (!grouped[cNum]) grouped[cNum] = [];
+      grouped[cNum].push(code);
+    });
+
+    function buildSubRowHtml(code) {
+      var origTitle = cat.subs[code] || code;
+      var autoAllowed = isSubsystemAllowed(origTitle, p, [], []);
+      var effectiveVisible = isSubsystemAllowed(origTitle, p, curHidden, curShown);
+      var isManualHidden = curHidden.indexOf(code) >= 0;
+      var isManualShown = curShown.indexOf(code) >= 0;
+      var customTitle = (curCustomSubs[code] && curCustomSubs[code].title) ? String(curCustomSubs[code].title) : '';
+      var displayTitle = customTitle || getAdaptedLabel(code, origTitle, p, null);
+
+      var badge = effectiveVisible
+        ? (isManualShown
+          ? '<span style="font-size:10px;padding:2px 7px;border-radius:999px;background:#e0f2fe;color:#0369a1;font-weight:700;white-space:nowrap;">Bạn bật hiện</span>'
+          : '<span style="font-size:10px;padding:2px 7px;border-radius:999px;background:#dcfce7;color:#15803d;font-weight:700;white-space:nowrap;">Đang hiện</span>')
+        : (isManualHidden
+          ? '<span style="font-size:10px;padding:2px 7px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-weight:700;white-space:nowrap;">Bạn đã ẩn</span>'
+          : '<span style="font-size:10px;padding:2px 7px;border-radius:999px;background:#f1f5f9;color:#64748b;font-weight:700;white-space:nowrap;">Tự ẩn theo xe</span>');
+
+      return '<div class="amVisSubItem" data-search="' + escHtml((code + ' ' + origTitle + ' ' + displayTitle).toLowerCase()) + '" style="padding:7px 10px;border-radius:10px;border:1px solid ' + (effectiveVisible ? '#cbd5e1' : '#e2e8f0') + ';background:' + (effectiveVisible ? '#ffffff' : '#f8fafc') + ';">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+          '<label style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;cursor:pointer;">' +
+            '<input type="checkbox" class="amVisSubCb" data-code="' + escHtml(code) + '" data-cluster="' + escHtml(code.split('.')[0]) + '" data-auto="' + (autoAllowed ? '1' : '0') + '"' + (effectiveVisible ? ' checked' : '') + ' style="width:16px;height:16px;accent-color:#0284c7;flex-shrink:0;" />' +
+            '<span style="font-size:12.5px;font-weight:700;color:' + (effectiveVisible ? '#0f172a' : '#64748b') + ';word-break:break-word;">' + escHtml(displayTitle) + '</span>' +
+          '</label>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+            badge +
+            '<button type="button" class="amVisToggleRenameBtn" data-code="' + escHtml(code) + '" title="Đổi tên hệ thống này riêng cho xe đang chọn" style="border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:7px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;">✏️</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="amVisRenameWrap" data-code="' + escHtml(code) + '" style="display:' + (customTitle ? 'block' : 'none') + ';margin-top:6px;padding-left:25px;">' +
+          '<input type="text" class="amVisRenameInp" data-code="' + escHtml(code) + '" value="' + escHtml(customTitle) + '" placeholder="Tên riêng cho xe này (VD: ' + escHtml(code) + '. Tên chuẩn xưởng... — để trống để dùng tên mặc định)" style="width:100%;box-sizing:border-box;padding:6px 9px;border-radius:8px;border:1px solid #93c5fd;background:#f0f9ff;font-size:12px;color:#0f172a;" />' +
+        '</div>' +
+      '</div>';
+    }
+
+    // Sắp xếp đưa Cụm đang mở lên đầu, sau đó là tất cả các Cụm còn lại (1 -> 7)
+    var clusterNums = Object.keys(grouped).sort(function (a, b) {
+      if (a === activeClusterNum) return -1;
+      if (b === activeClusterNum) return 1;
+      return Number(a) - Number(b);
+    });
+
+    var clustersTreeHtml = clusterNums.map(function (cNum) {
+      var codes = grouped[cNum] || [];
+      var cName = cat.clusters[cNum] || DEFAULT_CLUSTER_NAMES[cNum] || ('Cụm ' + cNum);
+      var clusterVisible = curHiddenClusters.indexOf(String(cNum)) < 0;
+      var visibleSubCount = codes.filter(function (c) {
+        return isSubsystemAllowed(cat.subs[c] || c, p, curHidden, curShown);
+      }).length;
+      var isCurrent = cNum === activeClusterNum;
+
+      var subRowsHtml = codes.length
+        ? codes.map(buildSubRowHtml).join('')
+        : '<div style="font-size:11.5px;color:#64748b;padding:4px 6px;">Chưa có mục con trong cụm này (bấm mở Cụm ' + escHtml(cNum) + ' trên màn hình nếu có thêm mục mới).</div>';
+
+      return '<details class="amVisClusterBox" open style="border-radius:14px;border:1px solid ' + (isCurrent ? '#38bdf8' : '#e2e8f0') + ';background:' + (isCurrent ? '#f0f9ff' : '#f8fafc') + ';overflow:hidden;">' +
+        '<summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;cursor:pointer;list-style:none;user-select:none;">' +
+          '<span style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+            '<input type="checkbox" class="amVisClusterCb" data-cluster="' + escHtml(cNum) + '"' + (clusterVisible ? ' checked' : '') + ' style="width:16px;height:16px;accent-color:#0284c7;flex-shrink:0;" />' +
+            '<span style="font-size:12.5px;font-weight:800;color:#0f172a;">CỤM ' + escHtml(cNum) + ': ' + escHtml(cName) + (isCurrent ? ' <span style="font-size:10px;padding:2px 6px;border-radius:6px;background:#0284c7;color:#fff;margin-left:4px;">Đang mở</span>' : '') + '</span>' +
+          '</span>' +
+          '<span style="font-size:11px;font-weight:700;color:#475569;white-space:nowrap;">' + visibleSubCount + '/' + codes.length + ' mục hiện</span>' +
+        '</summary>' +
+        '<div style="display:grid;gap:6px;padding:0 10px 10px 10px;">' + subRowsHtml + '</div>' +
+      '</details>';
+    }).join('');
+
+    var bodyHtml =
+      '<div style="display:grid;gap:12px;">' +
+        '<div style="padding:10px 12px;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd;color:#075985;font-size:12px;">' +
+          'Quản lý <strong>toàn bộ 7 Cụm (' + allCodes.length + ' hệ thống)</strong> riêng cho xe: <strong>' + escHtml(p.name || p.shortName) + '</strong>.<br/>' +
+          '• <strong>Bỏ tích (☐)</strong> bất kỳ Cụm hoặc Hệ thống nào xe này <strong>không có</strong> (Động cơ, Hộp số, Treo, Lái, Phanh, Điện/CAN, Điều hòa/Nhiệt EV, Túi khí, ADAS...) để ẩn ngay.<br/>' +
+          '• Bấm nút <strong>✏️</strong> bên phải mỗi dòng nếu muốn <strong>sửa tên hệ thống</strong> cho khớp đúng xe này.' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
+          '<input id="amVisSearchInp" type="text" placeholder="🔍 Tìm nhanh hệ thống (VD: treo, phanh, hộp số, điều hòa, túi khí, ADAS, điện...)" style="flex:1;min-width:220px;padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:12.5px;" />' +
+          '<button type="button" id="amVisShowAllBtn" style="padding:8px 11px;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;color:#0f172a;font-weight:700;cursor:pointer;font-size:12px;">✅ Hiện tất cả</button>' +
+        '</div>' +
+        '<div id="amVisTreeWrap" style="display:grid;gap:10px;max-height:46vh;overflow-y:auto;padding-right:4px;">' +
+          clustersTreeHtml +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid #e2e8f0;">' +
+          '<button type="button" id="amVisResetAutoBtn" style="padding:8px 12px;border:1px solid #fecaca;border-radius:10px;background:#fef2f2;color:#b91c1c;font-weight:700;cursor:pointer;font-size:12px;">🔄 Khôi phục tự động theo xe</button>' +
+          '<div style="display:flex;gap:8px;">' +
+            '<button type="button" id="amVisCancelBtn" style="padding:8px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff;color:#334155;font-weight:700;cursor:pointer;font-size:12px;">Đóng</button>' +
+            '<button type="button" id="amVisSaveBtn" style="padding:8px 16px;border:none;border-radius:10px;background:#0284c7;color:#ffffff;font-weight:800;cursor:pointer;font-size:12px;">💾 Lưu Ẩn/Hiện & Đồng bộ Cloud</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    showCustomModal('👁️ Quản lý Ẩn / Hiện & Sửa tên Toàn bộ 7 Cụm Hệ thống', bodyHtml, '720px');
+
+    // Ngăn click vào checkbox cụm làm đóng/mở thẻ <details>
+    Array.from(document.querySelectorAll('.amVisClusterCb')).forEach(function (cb) {
+      cb.addEventListener('click', function (e) {
+        e.stopPropagation();
+      });
+    });
+
+    // Bật/tắt ô sửa tên riêng cho từng hệ thống
+    Array.from(document.querySelectorAll('.amVisToggleRenameBtn')).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.getAttribute('data-code');
+        var wrap = document.querySelector('.amVisRenameWrap[data-code="' + code + '"]');
+        if (!wrap) return;
+        var isHidden = wrap.style.display === 'none';
+        wrap.style.display = isHidden ? 'block' : 'none';
+        if (isHidden) {
+          var inp = wrap.querySelector('input');
+          if (inp) inp.focus();
+        }
+      });
+    });
+
+    // Tìm kiếm nhanh hệ thống trên cả 7 cụm
+    var searchInp = document.getElementById('amVisSearchInp');
+    if (searchInp) {
+      searchInp.addEventListener('input', function () {
+        var q = (searchInp.value || '').trim().toLowerCase();
+        var items = Array.from(document.querySelectorAll('.amVisSubItem'));
+        items.forEach(function (it) {
+          var hay = it.getAttribute('data-search') || '';
+          it.style.display = (!q || hay.indexOf(q) >= 0) ? '' : 'none';
+        });
+        var boxes = Array.from(document.querySelectorAll('.amVisClusterBox'));
+        boxes.forEach(function (box) {
+          if (!q) {
+            box.style.display = '';
+            return;
+          }
+          var hasVis = Array.from(box.querySelectorAll('.amVisSubItem')).some(function (it) {
+            return it.style.display !== 'none';
+          });
+          box.style.display = hasVis ? '' : 'none';
+          if (hasVis) box.open = true;
+        });
+      });
+    }
+
+    // Nút Hiện tất cả cả 7 cụm & mọi hệ thống
+    var showAllBtn = document.getElementById('amVisShowAllBtn');
+    if (showAllBtn) {
+      showAllBtn.addEventListener('click', function () {
+        Array.from(document.querySelectorAll('.amVisClusterCb, .amVisSubCb')).forEach(function (cb) {
+          cb.checked = true;
+        });
+      });
+    }
+
+    var cancelBtn = document.getElementById('amVisCancelBtn');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeCustomModal);
+
+    var resetBtn = document.getElementById('amVisResetAutoBtn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        var store = loadCustomSubsystemsStore();
+        var targetId = p.id || 'default';
+        var prev = store[targetId] || {};
+        store[targetId] = {
+          vehicleId: targetId,
+          hiddenSubsystems: [],
+          shownSubsystems: [],
+          hiddenClusters: [],
+          customSubsystems: prev.customSubsystems || {}
+        };
+        saveCustomSubsystemsStore(store);
+        if (isAdminLoggedIn()) pushCustomSubsystemsToCloud(targetId, store[targetId]);
+        delete root.dataset.amLastFilterJump;
+        delete root.dataset.amLastClusterJump;
+        closeCustomModal();
+        notify('🔄 Đã khôi phục chế độ lọc tự động cho ' + p.shortName);
+        scheduleFilter();
+      });
+    }
+
+    var saveBtn = document.getElementById('amVisSaveBtn');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function () {
+        var store = loadCustomSubsystemsStore();
+        var targetId = p.id || 'default';
+        var prev = store[targetId] || {};
+
+        var nextHiddenMap = {};
+        var nextShownMap = {};
+        (Array.isArray(prev.hiddenSubsystems) ? prev.hiddenSubsystems : []).forEach(function (c) { nextHiddenMap[c] = true; });
+        (Array.isArray(prev.shownSubsystems) ? prev.shownSubsystems : []).forEach(function (c) { nextShownMap[c] = true; });
+
+        var subCbs = Array.from(document.querySelectorAll('.amVisSubCb'));
+        subCbs.forEach(function (cb) {
+          var code = cb.getAttribute('data-code');
+          var autoAllowed = cb.getAttribute('data-auto') === '1';
+          if (!code) return;
+          delete nextHiddenMap[code];
+          delete nextShownMap[code];
+          if (!cb.checked) {
+            nextHiddenMap[code] = true;
+          } else if (!autoAllowed) {
+            nextShownMap[code] = true;
+          }
+        });
+
+        var nextHiddenClustersMap = {};
+        (Array.isArray(prev.hiddenClusters) ? prev.hiddenClusters : []).forEach(function (c) { nextHiddenClustersMap[String(c)] = true; });
+        var clusterCbs = Array.from(document.querySelectorAll('.amVisClusterCb'));
+        clusterCbs.forEach(function (cb) {
+          var cNum = String(cb.getAttribute('data-cluster') || '');
+          if (!cNum) return;
+          if (!cb.checked) nextHiddenClustersMap[cNum] = true;
+          else delete nextHiddenClustersMap[cNum];
+        });
+
+        // Lưu lại các tên hệ thống người dùng vừa sửa trực tiếp
+        var nextCustomSubs = JSON.parse(JSON.stringify(prev.customSubsystems || {}));
+        Array.from(document.querySelectorAll('.amVisRenameInp')).forEach(function (inp) {
+          var code = inp.getAttribute('data-code');
+          var val = (inp.value || '').trim();
+          if (!code) return;
+          if (val) {
+            if (!nextCustomSubs[code] || typeof nextCustomSubs[code] !== 'object') {
+              nextCustomSubs[code] = {};
+            }
+            nextCustomSubs[code].title = val;
+          } else if (nextCustomSubs[code]) {
+            delete nextCustomSubs[code].title;
+            if (Object.keys(nextCustomSubs[code]).length === 0) {
+              delete nextCustomSubs[code];
+            }
+          }
+        });
+
+        store[targetId] = {
+          vehicleId: targetId,
+          hiddenSubsystems: Object.keys(nextHiddenMap).sort(sortSubCodes),
+          shownSubsystems: Object.keys(nextShownMap).sort(sortSubCodes),
+          hiddenClusters: Object.keys(nextHiddenClustersMap).sort(),
+          customSubsystems: nextCustomSubs
+        };
+        saveCustomSubsystemsStore(store);
+
+        if (isAdminLoggedIn()) {
+          pushCustomSubsystemsToCloud(targetId, store[targetId]).then(function (res) {
+            if (res && res.error) {
+              notify('💾 Đã lưu Ẩn/Hiện cục bộ (lỗi đồng bộ Cloud: ' + res.error.message + ')');
+            } else {
+              notify('✅ Đã lưu tùy chỉnh toàn bộ 7 Cụm cho ' + p.shortName + ' & đồng bộ Cloud!');
+            }
+          });
+        } else {
+          notify('✅ Đã lưu tùy chỉnh toàn bộ 7 Cụm cho ' + p.shortName + ' trên máy này!');
+        }
+
+        delete root.dataset.amLastFilterJump;
+        delete root.dataset.amLastClusterJump;
+        closeCustomModal();
+        scheduleFilter();
+      });
+    }
   }
 
   function buildPromptForVehicle(p) {
@@ -9435,10 +9887,13 @@ window.addEventListener('load', initApp);
         }
         var store = loadCustomSubsystemsStore();
         var targetId = p.id || parsed.vehicleId || 'default';
+        var prev = store[targetId] || {};
         store[targetId] = {
           vehicleId: targetId,
-          hiddenSubsystems: Array.isArray(parsed.hiddenSubsystems) ? parsed.hiddenSubsystems : [],
-          customSubsystems: (parsed.customSubsystems && typeof parsed.customSubsystems === 'object') ? parsed.customSubsystems : {}
+          hiddenSubsystems: Array.isArray(parsed.hiddenSubsystems) ? parsed.hiddenSubsystems : (prev.hiddenSubsystems || []),
+          shownSubsystems: Array.isArray(parsed.shownSubsystems) ? parsed.shownSubsystems : (prev.shownSubsystems || []),
+          hiddenClusters: Array.isArray(parsed.hiddenClusters) ? parsed.hiddenClusters : (prev.hiddenClusters || []),
+          customSubsystems: (parsed.customSubsystems && typeof parsed.customSubsystems === 'object') ? parsed.customSubsystems : (prev.customSubsystems || {})
         };
         saveCustomSubsystemsStore(store);
 
@@ -9460,38 +9915,64 @@ window.addEventListener('load', initApp);
   }
 
   function injectJsonSubsystemButton(root, p) {
-    var oldBtn = document.getElementById('amLoadCustomSubJsonBtn');
+    var oldWrap = document.getElementById('amSubActionGroup');
     var allEls = Array.from(root.querySelectorAll('div, p, span, h3, h4'));
     var step2El = allEls.find(function (el) {
-      if (el.children.length > 2) return false;
+      if (el.children.length > 3) return false;
       var t = (el.textContent || '').trim();
       return t.indexOf('BƯỚC 2:') === 0;
     });
     if (!step2El) {
-      if (oldBtn && oldBtn.parentNode) oldBtn.parentNode.removeChild(oldBtn);
+      if (oldWrap && oldWrap.parentNode) oldWrap.parentNode.removeChild(oldWrap);
       return;
     }
 
     var cfg = getVehicleCustomConfig(getActiveVehicle());
-    var count = (cfg && cfg.customSubsystems) ? Object.keys(cfg.customSubsystems).length : 0;
+    var customCount = (cfg && cfg.customSubsystems) ? Object.keys(cfg.customSubsystems).length : 0;
+    var hiddenCount = (cfg && Array.isArray(cfg.hiddenSubsystems) ? cfg.hiddenSubsystems.length : 0)
+      + (cfg && Array.isArray(cfg.hiddenClusters) ? cfg.hiddenClusters.length : 0);
 
-    if (!oldBtn) {
-      oldBtn = document.createElement('button');
-      oldBtn.id = 'amLoadCustomSubJsonBtn';
-      oldBtn.type = 'button';
-      oldBtn.addEventListener('click', openCustomSubsystemsModal);
+    if (!oldWrap) {
+      oldWrap = document.createElement('span');
+      oldWrap.id = 'amSubActionGroup';
+      oldWrap.style.cssText = 'display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;';
+
+      var visBtn = document.createElement('button');
+      visBtn.id = 'amVisManageBtn';
+      visBtn.type = 'button';
+      visBtn.addEventListener('click', openVisibilityManagerModal);
+
+      var jsonBtn = document.createElement('button');
+      jsonBtn.id = 'amLoadCustomSubJsonBtn';
+      jsonBtn.type = 'button';
+      jsonBtn.addEventListener('click', openCustomSubsystemsModal);
+
+      oldWrap.appendChild(visBtn);
+      oldWrap.appendChild(jsonBtn);
+
       step2El.style.display = 'flex';
       step2El.style.alignItems = 'center';
       step2El.style.justifyContent = 'space-between';
       step2El.style.flexWrap = 'wrap';
       step2El.style.gap = '8px';
-      step2El.appendChild(oldBtn);
+      step2El.appendChild(oldWrap);
     }
 
-    oldBtn.textContent = count > 0
-      ? ('📋 JSON Cấu tạo ' + p.shortName + ' (' + count + ' mục)')
-      : ('📋 Nạp JSON Cấu tạo xe này');
-    oldBtn.style.cssText = 'padding:5px 11px;border-radius:10px;border:1px solid #0284c7;background:' + (count > 0 ? '#0284c7' : '#f0f9ff') + ';color:' + (count > 0 ? '#ffffff' : '#0369a1') + ';font-size:11px;font-weight:800;cursor:pointer;text-transform:none;letter-spacing:0;';
+    var vBtn = document.getElementById('amVisManageBtn');
+    if (vBtn) {
+      vBtn.textContent = hiddenCount > 0
+        ? ('👁️ Ẩn/Hiện 7 Cụm (' + hiddenCount + ' đã ẩn)')
+        : '👁️ Ẩn/Hiện toàn bộ 7 Cụm';
+      vBtn.style.cssText = 'padding:5px 11px;border-radius:10px;border:1px solid #f59e0b;background:' + (hiddenCount > 0 ? '#f59e0b' : '#fffbeb') + ';color:' + (hiddenCount > 0 ? '#ffffff' : '#b45309') + ';font-size:11px;font-weight:800;cursor:pointer;text-transform:none;letter-spacing:0;';
+    }
+
+    var jBtn = document.getElementById('amLoadCustomSubJsonBtn');
+    if (jBtn) {
+      jBtn.textContent = customCount > 0
+        ? ('📋 JSON Cấu tạo ' + p.shortName + ' (' + customCount + ' mục)')
+        : '📋 Nạp JSON Cấu tạo xe này';
+      jBtn.style.cssText = 'padding:5px 11px;border-radius:10px;border:1px solid #0284c7;background:' + (customCount > 0 ? '#0284c7' : '#f0f9ff') + ';color:' + (customCount > 0 ? '#ffffff' : '#0369a1') + ';font-size:11px;font-weight:800;cursor:pointer;text-transform:none;letter-spacing:0;';
+    }
   }
 
   function renderCustomSubsystemPanel(root, curCode, p) {
@@ -9569,14 +10050,18 @@ window.addEventListener('load', initApp);
   /* -------------------------------------------------------------------------
    * 9. QUY TẮC LỌC HỆ THỐNG THEO ĐÚNG XE (MỤC 1, MỤC 2, MỤC 3 & MỤC 4)
    * ------------------------------------------------------------------------- */
-  function isSubsystemAllowed(origTitle, p, customHidden) {
+  function isSubsystemAllowed(origTitle, p, customHidden, customShown) {
     var txt = String(origTitle || '').trim();
     var low = txt.toLowerCase();
     var m = txt.match(/^(\d+\.\d+)\./);
     var code = m ? m[1] : '';
 
+    // Ưu tiên cao nhất: tùy chỉnh thủ công của người dùng cho xe này
     if (code && Array.isArray(customHidden) && customHidden.indexOf(code) >= 0) {
       return false;
+    }
+    if (code && Array.isArray(customShown) && customShown.indexOf(code) >= 0) {
+      return true;
     }
 
     // CỤM 1: ĐỘNG CƠ & HỆ THỐNG ĐỘNG LỰC
@@ -9609,7 +10094,7 @@ window.addEventListener('load', initApp);
 
     // CỤM 3: KHUNG GẦM — TREO, LÁI & BÁNH XE
     if (code.indexOf('3.') === 0) {
-      if (/treo khí nén|bầu hơi/.test(low) && !/độc lập|macpherson|đa liên kết|hệ thống treo/.test(low)) {
+      if (/treo khí nén|air suspension|bầu hơi|giảm xóc khí nén|treo thích ứng|khí nén/.test(low) && !/macpherson|nhíp|thanh xoắn|đa liên kết/.test(low)) {
         return p.hasAirSusp;
       }
       return true;
@@ -9618,7 +10103,30 @@ window.addEventListener('load', initApp);
     // CỤM 4: HỆ THỐNG PHANH & AN TOÀN
     if (code.indexOf('4.') === 0) {
       if (/phanh hơi|khí nén/.test(low) && !/thủy lực|đĩa|phanh/.test(low)) return p.isAirBrake;
-      if (/túi khí|\bsrs\b/.test(low) && /kamaz/.test(p.name.toLowerCase())) return false;
+      if (/túi khí|\bsrs\b/.test(low)) return p.hasAirbag;
+      return true;
+    }
+
+    // CỤM 5: ĐIỆN — ECU, CHIẾU SÁNG & MẠNG CAN
+    if (code.indexOf('5.') === 0) {
+      if (/cao áp|pin hv|sạc ev|obc|inverter|\bbms\b|dc-dc/.test(low)) return p.hasEvThermal;
+      if (/đánh lửa|bugi/.test(low)) return p.powertrain === 'ICE' || p.powertrain === 'HYBRID';
+      return true;
+    }
+
+    // CỤM 6: ĐIỀU HÒA HVAC & QUẢN LÝ NHIỆT
+    if (code.indexOf('6.') === 0) {
+      if (/quản lý nhiệt pin|làm mát pin|pin hv|bơm nhiệt|heat pump|thermal ev|nhiệt ev/.test(low) && !/hvac|điều hòa/.test(low)) {
+        return p.hasEvThermal;
+      }
+      return true;
+    }
+
+    // CỤM 7: THÂN VỎ & AN TOÀN CHỦ ĐỘNG ADAS
+    if (code.indexOf('7.') === 0) {
+      if (/\badas\b|an toàn chủ động|radar|giữ làn|ga thích ứng|camera 360|cảnh báo điểm mù|phanh khẩn cấp/.test(low) && !/thân vỏ|khung xe|cabin/.test(low)) {
+        return p.hasAdas;
+      }
       return true;
     }
 
@@ -9698,11 +10206,44 @@ window.addEventListener('load', initApp);
     });
     if (!subBtns.length) return;
 
+    recordDiscoveredFromDom(root);
     injectJsonSubsystemButton(root, p);
 
     var customCfg = getVehicleCustomConfig(getActiveVehicle());
     var customHidden = (customCfg && Array.isArray(customCfg.hiddenSubsystems)) ? customCfg.hiddenSubsystems : [];
+    var customShown = (customCfg && Array.isArray(customCfg.shownSubsystems)) ? customCfg.shownSubsystems : [];
+    var customHiddenClusters = (customCfg && Array.isArray(customCfg.hiddenClusters)) ? customCfg.hiddenClusters.map(String) : [];
     var customSubMap = (customCfg && customCfg.customSubsystems) ? customCfg.customSubsystems : null;
+
+    // Ẩn / Hiện các Cụm tổng thành ở Bước 1 theo tùy chỉnh riêng của xe
+    var clusterBtns = buttons.filter(function (b) {
+      var t = (b.dataset.amFilterOrig || b.textContent || '').replace(/\s+/g, ' ').trim();
+      return /CỤM\s*\d+/i.test(t) && t.length < 100;
+    });
+    var firstVisibleCluster = null;
+    var activeClusterHidden = false;
+    clusterBtns.forEach(function (cb) {
+      if (!cb.dataset.amFilterOrig) cb.dataset.amFilterOrig = (cb.textContent || '').replace(/\s+/g, ' ').trim();
+      var cm = cb.dataset.amFilterOrig.match(/CỤM\s*(\d+)/i);
+      if (!cm) return;
+      var cNum = cm[1];
+      var hiddenC = customHiddenClusters.indexOf(cNum) >= 0;
+      if (hiddenC) {
+        cb.style.display = 'none';
+        if (isBtnActive(cb)) activeClusterHidden = true;
+      } else {
+        cb.style.display = '';
+        if (!firstVisibleCluster) firstVisibleCluster = cb;
+      }
+    });
+    if (activeClusterHidden && firstVisibleCluster) {
+      var cJumpKey = p.id + '|' + firstVisibleCluster.dataset.amFilterOrig;
+      if (root.dataset.amLastClusterJump !== cJumpKey) {
+        root.dataset.amLastClusterJump = cJumpKey;
+        setTimeout(function () { firstVisibleCluster.click(); }, 25);
+        return;
+      }
+    }
 
     var firstVisible = null;
     var activeVisible = null;
@@ -9715,7 +10256,7 @@ window.addEventListener('load', initApp);
       var orig = btn.dataset.amFilterOrig;
       var m = orig.match(/^(\d+\.\d+)\./);
       var code = m ? m[1] : '';
-      var allowed = isSubsystemAllowed(orig, p, customHidden);
+      var allowed = isSubsystemAllowed(orig, p, customHidden, customShown);
       var active = isBtnActive(btn);
 
       if (!allowed) {
