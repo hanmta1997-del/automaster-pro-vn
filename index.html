@@ -8524,6 +8524,12 @@ window.addEventListener('load', initApp);
   </div>
 </div>
 
+<!-- ========================================================================= -->
+<!-- AUTOMASTER PRO VN — CLOUD CẤP ĐỘ 2 + BỘ LỌC HỆ THỐNG + JSON CẤU TẠO XE    -->
+<!-- Cách dán: GIỮ NGUYÊN code app gốc ở trên, chỉ xóa đoạn ghép cũ rồi dán    -->
+<!-- toàn bộ đoạn này NGAY PHÍA TRÊN thẻ </body> ở cuối file index.html.       -->
+<!-- ========================================================================= -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function () {
   'use strict';
@@ -8542,11 +8548,40 @@ window.addEventListener('load', initApp);
   var LS_CUSTOM_VEHICLES = 'automaster_custom_vehicles';
   var LS_CUSTOM_FAULTS = 'automaster_custom_faults';
   var LS_MEDIA_PREFIX = 'am_custom_media_v2_';
+  var LS_SUBSYSTEM_OVERRIDES = 'am_custom_subsystems_v2';
 
   var sbClient = null;
   var currentAdminUser = null;
   var isPatching = false;
   var patchTimer = null;
+  var activeCustomPartIdx = {};
+
+  function copyTextSafe(text, successMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast(successMsg || '📋 Đã copy vào bộ nhớ tạm!');
+      }).catch(function () {
+        fallbackCopyText(text, successMsg);
+      });
+    } else {
+      fallbackCopyText(text, successMsg);
+    }
+  }
+
+  function fallbackCopyText(text, successMsg) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast(successMsg || '📋 Đã copy vào bộ nhớ tạm!');
+    } catch (e) {
+      toast('⚠️ Không thể tự động copy, bạn hãy bôi đen và nhấn Ctrl+C.');
+    }
+  }
 
   /* =========================================================================
    * 2. TRUY CẬP AN TOÀN BIẾN GỐC CỦA ỨNG DỤNG (Hỗ trợ cả const/let & window)
@@ -8748,13 +8783,7 @@ window.addEventListener('load', initApp);
       'CREATE POLICY "auth_storage_delete" ON storage.objects FOR DELETE USING (bucket_id = \'automaster-files\' AND auth.uid() IS NOT NULL);'
     ].join('\n');
 
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(sql).then(function () {
-        toast('📜 Đã copy lệnh SQL Cấp độ 2! Dán vào SQL Editor trên Supabase rồi bấm Run.');
-      });
-    } else {
-      window.prompt('Copy đoạn SQL Cấp độ 2:', sql);
-    }
+    copyTextSafe(sql, '📜 Đã copy lệnh SQL Cấp độ 2! Dán vào SQL Editor trên Supabase rồi bấm Run.');
   };
 
   window.saveSupabaseConfigFromModal = async function () {
@@ -8833,7 +8862,7 @@ window.addEventListener('load', initApp);
         '</div>'
       : '<div style="display:flex;flex-direction:column;gap:10px;">' +
           '<div style="padding:10px 12px;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;font-size:12px;">' +
-            '<b>Phân quyền Cấp độ 2:</b> Mọi người đều xem được; chỉ <b>Admin đăng nhập</b> mới được Thêm xe, Đổi ảnh & Lưu Cloud.' +
+            '<b>Phân quyền Cấp độ 2:</b> Mọi người đều xem được; chỉ <b>Admin đăng nhập</b> mới được Thêm xe, Đổi ảnh &amp; Lưu Cloud.' +
           '</div>' +
           '<div>' +
             '<label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Email Admin (Supabase Auth)</label>' +
@@ -8853,7 +8882,7 @@ window.addEventListener('load', initApp);
     var cfgOpen = cfg.configured ? '' : 'open';
     var configHtml =
       '<details ' + cfgOpen + ' style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:12px;">' +
-        '<summary style="cursor:pointer;font-weight:800;color:#334155;">⚙️ Cấu hình Kết nối Supabase Cloud ' + (cfg.configured ? '(Đã kết nối ✅)' : '(Nhập URL & Key tại đây ⚠️)') + '</summary>' +
+        '<summary style="cursor:pointer;font-weight:800;color:#334155;">⚙️ Cấu hình Kết nối Supabase Cloud ' + (cfg.configured ? '(Đã kết nối ✅)' : '(Nhập URL &amp; Key tại đây ⚠️)') + '</summary>' +
         '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">' +
           '<div>' +
             '<label style="display:block;font-weight:700;color:#475569;margin-bottom:3px;">Project URL</label>' +
@@ -8870,7 +8899,7 @@ window.addEventListener('load', initApp);
     wrap.innerHTML =
       '<div style="width:100%;max-width:440px;background:#fff;border-radius:20px;box-shadow:0 20px 50px rgba(0,0,0,0.35);border:1px solid #e2e8f0;padding:20px;color:#0f172a;font-family:system-ui,sans-serif;" onclick="event.stopPropagation()">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">' +
-          '<h3 style="margin:0;font-size:16px;font-weight:800;color:#0f172a;">☁️ Quản trị Cloud & Phân quyền Cấp 2</h3>' +
+          '<h3 style="margin:0;font-size:16px;font-weight:800;color:#0f172a;">☁️ Quản trị Cloud &amp; Phân quyền Cấp 2</h3>' +
           '<button type="button" onclick="window.closeAdminLoginModal()" style="width:30px;height:30px;border-radius:50%;background:#f1f5f9;border:none;font-weight:800;color:#475569;cursor:pointer;">✕</button>' +
         '</div>' +
         statusHtml +
@@ -8922,6 +8951,12 @@ window.addEventListener('load', initApp);
     var torques = Array.isArray(v.torques) ? v.torques : (v.maintenance && Array.isArray(v.maintenance.torques) ? v.maintenance.torques : []);
     var tolerances = Array.isArray(v.tolerances) ? v.tolerances : (v.maintenance && Array.isArray(v.maintenance.tolerances) ? v.maintenance.tolerances : []);
     var customSchedule = v.customSchedule || (v.maintenance && v.maintenance.customSchedule) || {};
+    var customSubsystems = (v.customSubsystems && typeof v.customSubsystems === 'object')
+      ? v.customSubsystems
+      : ((src.customSubsystems && typeof src.customSubsystems === 'object') ? src.customSubsystems : {});
+    var hiddenSubsystems = Array.isArray(v.hiddenSubsystems)
+      ? v.hiddenSubsystems
+      : (Array.isArray(src.hiddenSubsystems) ? src.hiddenSubsystems : []);
 
     var normalized = Object.assign({}, v, {
       id: id, name: name, shortName: shortName, make: make, type: type,
@@ -8929,7 +8964,8 @@ window.addEventListener('load', initApp);
       specs: { engine: engine, power: power, torque: torque, compression: compression, transmission: transmission, chassis: chassis },
       fluids: fluids, torques: torques, tolerances: tolerances, customSchedule: customSchedule,
       maintenance: { fluids: fluids, torques: torques, tolerances: tolerances, customSchedule: customSchedule },
-      isCustom: true
+      customSubsystems: customSubsystems,
+      hiddenSubsystems: hiddenSubsystems
     });
 
     var rawFaults = Array.isArray(src.specificFaults) ? src.specificFaults : (Array.isArray(v.specificFaults) ? v.specificFaults : []);
@@ -8970,14 +9006,28 @@ window.addEventListener('load', initApp);
   function mergeVehicleIntoApp(v, faultsArr) {
     if (!v || !v.id) return;
     var map = getVehiclesMap();
-    map[v.id] = v;
+    if (map[v.id]) {
+      var prev = map[v.id];
+      map[v.id] = Object.assign({}, prev, v, {
+        isCustom: prev.isCustom === false ? false : (v.isCustom !== undefined ? v.isCustom : prev.isCustom),
+        customSubsystems: Object.assign({}, prev.customSubsystems || {}, v.customSubsystems || {}),
+        hiddenSubsystems: Array.isArray(v.hiddenSubsystems) && v.hiddenSubsystems.length
+          ? v.hiddenSubsystems
+          : (Array.isArray(prev.hiddenSubsystems) ? prev.hiddenSubsystems : [])
+      });
+    } else {
+      v.isCustom = true;
+      map[v.id] = v;
+    }
 
     var schedMap = getMaintScheduleMap();
-    if (schedMap && v.customSchedule) schedMap[v.id] = v.customSchedule;
+    if (schedMap && v.customSchedule && Object.keys(v.customSchedule).length) {
+      schedMap[v.id] = v.customSchedule;
+    }
 
     try {
       var saved = JSON.parse(safeGet(LS_CUSTOM_VEHICLES, '{}') || '{}');
-      saved[v.id] = v;
+      saved[v.id] = map[v.id];
       safeSet(LS_CUSTOM_VEHICLES, JSON.stringify(saved));
     } catch (e) {}
 
@@ -9034,6 +9084,276 @@ window.addEventListener('load', initApp);
     if (typeof window.closeModal === 'function') { try { window.closeModal(); } catch (e) {} }
     if (typeof window.renderModule === 'function') { try { window.renderModule(); } catch (e) {} }
     schedulePatch();
+  };
+
+  /* =========================================================================
+   * 4B. QUẢN LÝ JSON CẤU TẠO RIÊNG THEO TỪNG XE (CÁCH 2 — ĐỒNG BỘ CLOUD)
+   * ========================================================================= */
+  function loadLocalSubsystemOverridesMap() {
+    try {
+      var raw = safeGet(LS_SUBSYSTEM_OVERRIDES, '{}');
+      var obj = JSON.parse(raw || '{}');
+      return (obj && typeof obj === 'object') ? obj : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveLocalSubsystemOverridesMap(obj) {
+    try { safeSet(LS_SUBSYSTEM_OVERRIDES, JSON.stringify(obj || {})); } catch (e) {}
+  }
+
+  function getVehicleSubsystemConfig(v) {
+    var vid = (v && v.id) ? String(v.id) : '';
+    var localMap = loadLocalSubsystemOverridesMap();
+    var localCfg = (vid && localMap[vid]) ? localMap[vid] : {};
+    var customSubsystems = Object.assign(
+      {},
+      (v && v.customSubsystems && typeof v.customSubsystems === 'object') ? v.customSubsystems : {},
+      (localCfg.customSubsystems && typeof localCfg.customSubsystems === 'object') ? localCfg.customSubsystems : {}
+    );
+    var hiddenList = [];
+    if (v && Array.isArray(v.hiddenSubsystems)) hiddenList = hiddenList.concat(v.hiddenSubsystems);
+    if (Array.isArray(localCfg.hiddenSubsystems)) hiddenList = hiddenList.concat(localCfg.hiddenSubsystems);
+    var uniqueHidden = hiddenList.filter(function (item, idx) {
+      return item && hiddenList.indexOf(item) === idx;
+    });
+    return {
+      customSubsystems: customSubsystems,
+      hiddenSubsystems: uniqueHidden
+    };
+  }
+
+  function buildSampleSubsystemJson(v, curCode) {
+    var cfg = getVehicleSubsystemConfig(v);
+    var hasExisting = Object.keys(cfg.customSubsystems).length > 0 || cfg.hiddenSubsystems.length > 0;
+    if (hasExisting) {
+      return JSON.stringify({
+        vehicleId: v.id || '',
+        hiddenSubsystems: cfg.hiddenSubsystems,
+        customSubsystems: cfg.customSubsystems
+      }, null, 2);
+    }
+    var code = curCode || '1.2';
+    var sample = {
+      vehicleId: v.id || '',
+      hiddenSubsystems: [],
+      customSubsystems: {}
+    };
+    sample.customSubsystems[code] = {
+      title: code + '. Tên hệ thống riêng cho ' + (v.shortName || v.name || 'xe này'),
+      subtitle: 'Technical Name — ' + (v.shortName || ''),
+      badge: 'Công nghệ đặc trưng của xe',
+      overview: 'Mô tả ngắn gọn cấu tạo thực tế của mục ' + code + ' trên ' + (v.shortName || 'dòng xe này') + '.',
+      principle: 'Nguyên lý hoạt động và điểm khác biệt so với các dòng xe hãng khác.',
+      specs: [
+        'Thông số chuẩn 1: ...',
+        'Thông số chuẩn 2: ...'
+      ],
+      workshopNote: 'Lưu ý tháo lắp, lực siết hoặc bảo dưỡng thực tế tại xưởng.',
+      parts: [
+        {
+          name: 'Bộ phận chi tiết số 1',
+          en: 'Component #1',
+          desc: 'Cấu tạo & chức năng thực tế trên xe ' + (v.shortName || '') + '.',
+          spec: 'Thông số tiêu chuẩn / khe hở',
+          inspect: 'Cách kiểm tra nhanh & dấu hiệu hư hỏng'
+        },
+        {
+          name: 'Bộ phận chi tiết số 2',
+          en: 'Component #2',
+          desc: 'Cấu tạo & chức năng thực tế.',
+          spec: 'Thông số tiêu chuẩn',
+          inspect: 'Cách kiểm tra & bảo dưỡng'
+        }
+      ]
+    };
+    return JSON.stringify(sample, null, 2);
+  }
+
+  window.closeVehicleJsonConfigModal = function () {
+    var m = document.getElementById('amSubJsonModalBackdrop');
+    if (m) m.remove();
+  };
+
+  window.copySubsystemAiPrompt = function () {
+    var v = getActiveVehicle();
+    var pText = [
+      'Bạn là Kỹ sư Ô tô chuyên sâu. Hãy viết DUY NHẤT 1 khối JSON hợp lệ (không giải thích ngoài JSON) mô tả nội dung CẤU TẠO RIÊNG cho dòng xe: "' + (v.name || v.shortName) + '" (Động cơ: ' + (v.engine || 'theo xe') + ', Hộp số: ' + (v.transmission || 'theo xe') + ', Khung gầm: ' + (v.chassis || 'theo xe') + ').',
+      'Cấu trúc JSON bắt buộc:',
+      '{',
+      '  "vehicleId": "' + (v.id || '') + '",',
+      '  "hiddenSubsystems": ["Danh sách mã mục không có trên xe này, VD: 1.3, 1.6, 1.8, 2.4"],',
+      '  "customSubsystems": {',
+      '    "1.2": {',
+      '      "title": "1.2. Tên hệ thống đúng công nghệ của xe này",',
+      '      "subtitle": "Tên tiếng Anh kỹ thuật",',
+      '      "badge": "Nhãn công nghệ ngắn gọn",',
+      '      "overview": "Cấu tạo & bố trí thực tế trên dòng xe này",',
+      '      "principle": "Nguyên lý hoạt động cụ thể",',
+      '      "specs": ["Thông số kỹ thuật 1", "Thông số kỹ thuật 2"],',
+      '      "workshopNote": "Lưu ý kỹ thuật / bảo dưỡng xưởng",',
+      '      "parts": [',
+      '        { "name": "Tên bộ phận 1", "en": "English Name", "desc": "Mô tả chức năng", "spec": "Thông số chuẩn", "inspect": "Kiểm tra hư hỏng" }',
+      '      ]',
+      '    }',
+      '  }',
+      '}',
+      'Hãy viết đủ các mã mục quan trọng mà xe này thực sự có (VD: 1.2, 1.3 hoặc 1.9, 1.7, 2.1/2.3/2.4, 3.1, 4.1).'
+    ].join('\n');
+    copyTextSafe(pText, '📋 Đã copy Prompt AI tạo JSON cấu tạo riêng cho ' + (v.shortName || 'xe này') + '!');
+  };
+
+  window.saveVehicleSubsystemJsonFromModal = async function () {
+    if (!window.requireAdminForCloudWrite('cập nhật JSON cấu tạo riêng theo xe')) return;
+    var ta = document.getElementById('amSubJsonTextarea');
+    var errEl = document.getElementById('amSubJsonError');
+    if (errEl) errEl.textContent = '';
+
+    var raw = (ta ? ta.value : '').trim();
+    raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    if (!raw) {
+      if (errEl) errEl.textContent = 'Vui lòng dán nội dung JSON trước khi lưu.';
+      return;
+    }
+
+    var parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      if (errEl) errEl.textContent = 'Lỗi cú pháp JSON (kiểm tra dấu phẩy / ngoặc kép): ' + e.message;
+      return;
+    }
+
+    // Nếu dán cả JSON 1 chiếc xe hoàn chỉnh -> nạp luôn xe đó
+    if (parsed && parsed.name && (parsed.engine || parsed.dimensions || parsed.transmission)) {
+      window.closeVehicleJsonConfigModal();
+      await window.commitNormalizedVehicle(parsed);
+      return;
+    }
+
+    var v = getActiveVehicle();
+    var targetId = (parsed && (parsed.vehicleId || parsed.id)) ? String(parsed.vehicleId || parsed.id) : (v.id || '');
+    var map = getVehiclesMap();
+    var targetVehicle = (targetId && map[targetId]) ? map[targetId] : v;
+    var finalId = targetVehicle.id || targetId || 'default';
+
+    var customSubs = {};
+    var hiddenSubs = [];
+    if (parsed && (parsed.customSubsystems || parsed.hiddenSubsystems)) {
+      customSubs = (parsed.customSubsystems && typeof parsed.customSubsystems === 'object') ? parsed.customSubsystems : {};
+      hiddenSubs = Array.isArray(parsed.hiddenSubsystems) ? parsed.hiddenSubsystems : [];
+    } else if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      customSubs = parsed;
+    }
+
+    var localMap = loadLocalSubsystemOverridesMap();
+    localMap[finalId] = {
+      customSubsystems: customSubs,
+      hiddenSubsystems: hiddenSubs
+    };
+    saveLocalSubsystemOverridesMap(localMap);
+
+    targetVehicle.customSubsystems = customSubs;
+    targetVehicle.hiddenSubsystems = hiddenSubs;
+    map[finalId] = targetVehicle;
+
+    if (sbClient && currentAdminUser) {
+      try {
+        var fullRecord = Object.assign({}, targetVehicle, {
+          id: finalId,
+          name: targetVehicle.name || targetVehicle.shortName || finalId,
+          shortName: targetVehicle.shortName || targetVehicle.name || finalId,
+          make: targetVehicle.make || 'Khác',
+          type: targetVehicle.type || 'ICE',
+          customSubsystems: customSubs,
+          hiddenSubsystems: hiddenSubs
+        });
+        await sbClient.from('custom_vehicles').upsert({
+          id: finalId,
+          name: fullRecord.name,
+          short_name: fullRecord.shortName,
+          make: fullRecord.make,
+          type: fullRecord.type,
+          vehicle_json: fullRecord
+        }, { onConflict: 'id' });
+        toast('✅ Đã lưu JSON cấu tạo riêng cho "' + fullRecord.shortName + '" lên Supabase Cloud!');
+      } catch (e) {
+        toast('✅ Đã lưu cục bộ (Cloud báo lỗi: ' + (e.message || e) + ')');
+      }
+    } else {
+      toast('✅ Đã áp dụng JSON cấu tạo riêng cho "' + (targetVehicle.shortName || finalId) + '"!');
+    }
+
+    window.closeVehicleJsonConfigModal();
+    var root = document.getElementById('mainContent') || document.querySelector('main');
+    if (root) delete root.dataset.amJump;
+    schedulePatch();
+  };
+
+  window.resetVehicleSubsystemJson = async function () {
+    if (!window.requireAdminForCloudWrite('khôi phục cấu tạo mặc định')) return;
+    var v = getActiveVehicle();
+    var vid = v.id || '';
+    var localMap = loadLocalSubsystemOverridesMap();
+    delete localMap[vid];
+    saveLocalSubsystemOverridesMap(localMap);
+    v.customSubsystems = {};
+    v.hiddenSubsystems = [];
+
+    if (sbClient && currentAdminUser && vid) {
+      try {
+        await sbClient.from('custom_vehicles').upsert({
+          id: vid,
+          name: v.name || v.shortName || vid,
+          short_name: v.shortName || v.name || vid,
+          make: v.make || 'Khác',
+          type: v.type || 'ICE',
+          vehicle_json: v
+        }, { onConflict: 'id' });
+      } catch (e) {}
+    }
+
+    window.closeVehicleJsonConfigModal();
+    toast('↩️ Đã khôi phục nội dung cấu tạo mặc định cho "' + (v.shortName || vid) + '".');
+    schedulePatch();
+  };
+
+  window.openVehicleJsonConfigModal = function (curCode) {
+    window.closeVehicleJsonConfigModal();
+    var v = getActiveVehicle();
+    var jsonText = buildSampleSubsystemJson(v, curCode);
+
+    var wrap = document.createElement('div');
+    wrap.id = 'amSubJsonModalBackdrop';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:99992;background:rgba(15,23,42,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    wrap.innerHTML =
+      '<div style="width:100%;max-width:680px;max-height:90vh;overflow-y:auto;background:#fff;border-radius:20px;box-shadow:0 20px 50px rgba(0,0,0,0.35);border:1px solid #e2e8f0;padding:20px;color:#0f172a;font-family:system-ui,sans-serif;" onclick="event.stopPropagation()">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">' +
+          '<div>' +
+            '<h3 style="margin:0;font-size:16px;font-weight:800;color:#0f172a;">📋 JSON Cấu tạo riêng theo xe (Cách 2)</h3>' +
+            '<div style="font-size:12px;color:#475569;margin-top:2px;">Đang chỉnh cho: <b style="color:#0284c7;">' + esc(v.name || v.shortName) + '</b> <code style="background:#f1f5f9;padding:1px 6px;border-radius:6px;">' + esc(v.id || '') + '</code></div>' +
+          '</div>' +
+          '<button type="button" onclick="window.closeVehicleJsonConfigModal()" style="width:32px;height:32px;border-radius:50%;background:#f1f5f9;border:none;font-weight:800;color:#475569;cursor:pointer;">✕</button>' +
+        '</div>' +
+        '<div style="padding:10px 12px;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;font-size:12px;margin-bottom:10px;line-height:1.5;">' +
+          'Dán JSON chứa <b>customSubsystems</b> (nội dung riêng theo mã mục như <code>1.2</code>, <code>1.9</code>, <code>2.3</code>, <code>3.1</code>, <code>4.1</code>...) và <b>hiddenSubsystems</b> (ẩn mục không có), hoặc dán cả JSON xe đầy đủ. Hệ thống sẽ chỉ áp dụng cho riêng xe này và tự đồng bộ Supabase Cloud.' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+          '<button type="button" onclick="window.copySubsystemAiPrompt()" style="padding:7px 12px;border-radius:10px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:12px;font-weight:800;cursor:pointer;">✨ Copy Prompt AI cho xe này</button>' +
+          '<button type="button" onclick="window.resetVehicleSubsystemJson()" style="padding:7px 12px;border-radius:10px;background:#fff1f2;color:#be123c;border:1px solid #fecdd3;font-size:12px;font-weight:700;cursor:pointer;">↩️ Khôi phục mặc định</button>' +
+        '</div>' +
+        '<textarea id="amSubJsonTextarea" rows="14" spellcheck="false" style="width:100%;padding:12px;border-radius:12px;border:1px solid #cbd5e1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5;color:#0f172a;background:#f8fafc;box-sizing:border-box;">' + esc(jsonText) + '</textarea>' +
+        '<div id="amSubJsonError" style="font-size:12px;font-weight:700;color:#e11d48;margin-top:6px;"></div>' +
+        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">' +
+          '<button type="button" onclick="window.closeVehicleJsonConfigModal()" style="padding:9px 14px;border-radius:10px;background:#f1f5f9;color:#334155;font-size:12px;font-weight:700;border:1px solid #cbd5e1;cursor:pointer;">Đóng</button>' +
+          '<button type="button" onclick="window.saveVehicleSubsystemJsonFromModal()" style="padding:9px 16px;border-radius:10px;background:#0284c7;color:#fff;font-size:13px;font-weight:800;border:none;cursor:pointer;">💾 Áp dụng JSON &amp; Lưu Cloud</button>' +
+        '</div>' +
+      '</div>';
+
+    wrap.onclick = function () { window.closeVehicleJsonConfigModal(); };
+    document.body.appendChild(wrap);
   };
 
   window.syncAllFromSupabase = async function (showNotice) {
@@ -9163,6 +9483,71 @@ window.addEventListener('load', initApp);
     inp.click();
   };
 
+  function patchModule0And0BPhotos(root, v) {
+    if (!root || !v || !v.id) return;
+    var vid = String(v.id);
+    var head = (root.textContent || '').slice(0, 600);
+
+    // Mục 0B: Cabin & Táp-lô — gắn bộ tải ảnh ổn định cho nút có sẵn, KHÔNG vẽ thêm khung thứ 2
+    if (/cabin|khoang lái|táp-lô/i.test(head)) {
+      var cabinKey = 'cabin_photo_' + vid;
+      var savedCabin = safeGet(LS_MEDIA_PREFIX + cabinKey, '');
+      var uploadCabinBtn = Array.from(root.querySelectorAll('button')).find(function (b) {
+        return /tải ảnh nội thất|thay ảnh cabin/i.test(b.textContent || '');
+      });
+      if (uploadCabinBtn && uploadCabinBtn.dataset.amHookedVid !== vid) {
+        uploadCabinBtn.dataset.amHookedVid = vid;
+        uploadCabinBtn.onclick = function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          window.amUploadPhoto(cabinKey, 'cabin_' + vid, 'Cabin ' + (v.shortName || vid));
+        };
+      }
+      if (savedCabin) {
+        var cabinSvg = root.querySelector('svg');
+        if (cabinSvg && cabinSvg.parentElement) {
+          var box = cabinSvg.parentElement;
+          var customImg = box.querySelector('#amSavedCabinImg');
+          if (!customImg) {
+            customImg = document.createElement('img');
+            customImg.id = 'amSavedCabinImg';
+            customImg.className = 'w-full rounded-2xl object-cover border border-slate-200 dark:border-slate-700';
+            customImg.style.maxHeight = '420px';
+            box.insertBefore(customImg, cabinSvg);
+          }
+          if (customImg.src !== savedCabin) customImg.src = savedCabin;
+          cabinSvg.style.display = 'none';
+        }
+      } else {
+        var oldCabinImg = root.querySelector('#amSavedCabinImg');
+        if (oldCabinImg) oldCabinImg.remove();
+        var origSvg = root.querySelector('svg');
+        if (origSvg && origSvg.style.display === 'none') origSvg.style.display = '';
+      }
+    }
+
+    // Mục 0: Tổng quan & Bố trí xe — đồng bộ tải ảnh thực tế xe lên Cloud
+    if (/tổng quan|kích thước|bố trí hệ thống truyền động/i.test(head)) {
+      var vehKey = 'vehicle_photo_' + vid;
+      var savedVeh = safeGet(LS_MEDIA_PREFIX + vehKey, '');
+      var uploadVehBtn = Array.from(root.querySelectorAll('button')).find(function (b) {
+        return /tải ảnh thực tế|tải ảnh xe/i.test(b.textContent || '');
+      });
+      if (uploadVehBtn && uploadVehBtn.dataset.amHookedVid !== vid) {
+        uploadVehBtn.dataset.amHookedVid = vid;
+        uploadVehBtn.onclick = function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          window.amUploadPhoto(vehKey, 'vehicle_' + vid, 'Ảnh xe ' + (v.shortName || vid));
+        };
+      }
+      if (savedVeh) {
+        var heroImg = root.querySelector('img');
+        if (heroImg && heroImg.src !== savedVeh) heroImg.src = savedVeh;
+      }
+    }
+  }
+
   /* =========================================================================
    * 6. BỘ LỌC THÍCH ỨNG THEO ĐÚNG CẤU HÌNH CHIẾC XE ĐANG CHỌN
    *    (Xe có hệ thống nào hiện hệ thống đó — không có thì ẩn sạch)
@@ -9241,19 +9626,36 @@ window.addEventListener('load', initApp);
             : (/thanh xoắn|torsion beam|dầm xoắn/.test(chasLow) ? 'Thanh xoắn' : 'Đa liên kết'))));
 
     return {
-      id: (v && v.id) || '', name: name, shortName: (v && v.shortName) || name.split('(')[0].trim(),
-      powertrain: powertrain, transType: transType, isAwd4wd: isAwd4wd, isTurbo: isTurbo,
-      hasAirSusp: hasAirSusp, hasLeafSpring: hasLeafSpring, isHydraulicSteer: isHydraulicSteer,
-      isAirBrake: isAirBrake, hasRearDrum: hasRearDrum, hasEpb: hasEpb,
-      frontSusp: frontSusp, rearSusp: rearSusp
+      id: (v && v.id) || '',
+      name: name,
+      shortName: (v && v.shortName) || name.split('(')[0].trim(),
+      powertrain: powertrain,
+      transType: transType,
+      isAwd4wd: isAwd4wd,
+      isTurbo: isTurbo,
+      hasAirSusp: hasAirSusp,
+      hasLeafSpring: hasLeafSpring,
+      isHydraulicSteer: isHydraulicSteer,
+      isAirBrake: isAirBrake,
+      hasRearDrum: hasRearDrum,
+      hasEpb: hasEpb,
+      frontSusp: frontSusp,
+      rearSusp: rearSusp
     };
   }
 
-  function isSubsystemAllowed(origTitle, p) {
+  function isSubsystemAllowed(origTitle, p, v) {
     var txt = String(origTitle || '').trim();
     var low = txt.toLowerCase();
     var m = txt.match(/^(\d+\.\d+)\./);
     var code = m ? m[1] : '';
+
+    // Ưu tiên tuyệt đối cấu hình JSON riêng của từng xe (hiddenSubsystems & customSubsystems)
+    if (code && v) {
+      var cfg = getVehicleSubsystemConfig(v);
+      if (cfg.hiddenSubsystems.indexOf(code) >= 0) return false;
+      if (cfg.customSubsystems && cfg.customSubsystems[code]) return true;
+    }
 
     if (code.indexOf('1.') === 0) {
       if (p.powertrain === 'EV') return code === '1.8' || /xe điện|\bbev\b|pin hv|inverter|motor|mô-tơ/.test(low);
@@ -9278,17 +9680,35 @@ window.addEventListener('load', initApp);
     return true;
   }
 
-  function getAdaptedLabel(code, origTitle, p) {
+  function getAdaptedLabel(code, origTitle, p, v) {
+    // Ưu tiên tên đề mục khai báo riêng trong JSON của xe đang chọn
+    if (code && v) {
+      var cfg = getVehicleSubsystemConfig(v);
+      var customSub = cfg.customSubsystems && cfg.customSubsystems[code];
+      if (customSub && customSub.title) {
+        var ct = String(customSub.title).trim();
+        return ct.indexOf(code + '.') === 0 ? ct : (code + '. ' + ct);
+      }
+    }
+
     var low = String(origTitle || '').toLowerCase();
     if (code === '1.2') return '1.2. Cơ cấu Phân phối khí & Điều khiển Van biến thiên';
     if (code === '1.3') return '1.3. Hệ thống Cung cấp Nhiên liệu Xăng (Phun xăng)';
     if (code === '1.6') return '1.6. Hệ thống Đánh lửa, Khởi động & Nạp điện';
-    if (code === '1.7') return p.isTurbo ? '1.7. Hệ thống Nạp khí, Tăng áp Turbocharger & Xử lý Khí xả' : '1.7. Hệ thống Nạp khí Tự nhiên & Xử lý Khí xả';
+    if (code === '1.7') {
+      return p.isTurbo
+        ? '1.7. Hệ thống Nạp khí, Tăng áp Turbocharger & Xử lý Khí xả'
+        : '1.7. Hệ thống Nạp khí Tự nhiên & Xử lý Khí xả';
+    }
     if (code === '1.8') return '1.8. Hệ thống Động lực Xe điện (Pin HV – Inverter – Mô-tơ)';
     if (code === '1.9') return '1.9. Hệ thống Cung cấp Nhiên liệu Diesel';
 
     if (code === '2.2' && p.powertrain === 'EV') return '2.2. Hộp giảm tốc Đơn cấp, Vi sai & Bán trục EV';
-    if (code === '2.4') return p.transType === 'DCT' ? '2.4. Hộp số Ly hợp kép (DCT)' : '2.4. Hộp số Biến thiên Vô cấp (CVT)';
+    if (code === '2.4') {
+      return p.transType === 'DCT'
+        ? '2.4. Hộp số Ly hợp kép (DCT)'
+        : '2.4. Hộp số Biến thiên Vô cấp (CVT)';
+    }
     if (code === '2.5' && p.powertrain === 'EV') return '2.5. Dẫn động 2 cầu Điện tử (e-AWD)';
 
     if (code.indexOf('3.') === 0) {
@@ -9298,9 +9718,12 @@ window.addEventListener('load', initApp);
         return code + '. Hệ thống Treo (' + p.frontSusp + ' / ' + p.rearSusp + ')';
       }
       if (/hệ thống lái|thước lái|trợ lực lái/.test(low)) {
-        return p.isHydraulicSteer ? (code + '. Hệ thống Lái Trợ lực Thủy lực (HPS)') : (code + '. Hệ thống Lái Trợ lực Điện (EPS)');
+        return p.isHydraulicSteer
+          ? code + '. Hệ thống Lái Trợ lực Thủy lực (HPS)'
+          : code + '. Hệ thống Lái Trợ lực Điện (EPS)';
       }
     }
+
     if (code.indexOf('4.') === 0 && !/túi khí|\bsrs\b|dây đai|an toàn bị động/.test(low)) {
       if (/abs|esc|cân bằng|điện tử|epb|trợ lực|dẫn động/.test(low)) {
         if (p.isAirBrake) return code + '. Dẫn động Phanh Khí nén 2 dòng, ABS & Bầu Lốc-kê';
@@ -9312,71 +9735,193 @@ window.addEventListener('load', initApp);
         return code + '. Cơ cấu Phanh Đĩa 4 bánh';
       }
     }
+
     return origTitle;
   }
 
   function isBtnActive(btn) {
     if (!btn) return false;
     var cls = String(btn.className || '');
-    return /bg-brand|bg-sky-600|bg-blue-600|text-white/.test(cls);
+    if (/bg-brand|bg-sky-600|bg-blue-600|text-white/.test(cls)) return true;
+    try {
+      var col = window.getComputedStyle(btn).color || '';
+      if (col === 'rgb(255, 255, 255)') return true;
+    } catch (e) {}
+    return false;
   }
 
-  function patchModule0And0BPhotos(root, v) {
-    var head = (root.textContent || '').slice(0, 600);
-    // Mục 0: Ảnh thực tế xe
-    if (/hình ảnh tổng quan|kích thước chung|bố trí tổng thể/i.test(head)) {
-      var hKey = 'vehicle_hero_' + (v.id || 'default');
-      var savedHero = safeGet(LS_MEDIA_PREFIX + hKey, '').trim();
-      var upBtn = Array.from(root.querySelectorAll('button')).find(function (b) {
-        return /tải ảnh thực tế của xe/i.test((b.textContent || '').trim());
-      });
-      if (upBtn && upBtn.dataset.amHeroVeh !== (v.id || '')) {
-        upBtn.dataset.amHeroVeh = v.id || '';
-        upBtn.onclick = function (ev) {
-          ev.preventDefault(); ev.stopPropagation();
-          window.amUploadPhoto(hKey, 'hero_' + v.id, v.shortName || v.name);
-        };
-      }
-      if (savedHero) {
-        var img = root.querySelector('img');
-        if (img && img.src !== savedHero) img.src = savedHero;
-      }
-    }
-    // Mục 0B: 1 ảnh cabin duy nhất (không trùng lặp)
-    if (/khoang lái|cabin|táp-lô|vận hành/i.test(head)) {
-      var cKey = 'cabin_photo_' + (v.id || 'default');
-      var savedCab = safeGet(LS_MEDIA_PREFIX + cKey, '').trim();
-      var cabBtn = Array.from(root.querySelectorAll('button')).find(function (b) {
-        return /tải ảnh nội thất|tải ảnh cabin/i.test((b.textContent || '').trim());
-      });
-      if (cabBtn && cabBtn.dataset.amCabVeh !== (v.id || '')) {
-        cabBtn.dataset.amCabVeh = v.id || '';
-        cabBtn.onclick = function (ev) {
-          ev.preventDefault(); ev.stopPropagation();
-          window.amUploadPhoto(cKey, 'cabin_' + v.id, 'Cabin ' + (v.shortName || v.name));
-        };
-      }
-      var svgEl = root.querySelector('svg[viewBox]');
-      var oldReal = document.getElementById('amCabinSingleReal');
-      if (svgEl && savedCab) {
-        svgEl.style.display = 'none';
-        if (!oldReal || oldReal.dataset.sig !== (v.id + '|' + savedCab.slice(0, 32))) {
-          if (oldReal) oldReal.remove();
-          var box = document.createElement('div');
-          box.id = 'amCabinSingleReal';
-          box.dataset.sig = v.id + '|' + savedCab.slice(0, 32);
-          box.className = 'relative w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-700';
-          box.innerHTML = '<img src="' + esc(savedCab) + '" class="w-full max-h-[420px] object-cover block" />';
-          svgEl.parentElement.insertBefore(box, svgEl);
+  function renderCustomSubsystemDetails(root, v, curCode, mainHeadingEl) {
+    var cfg = getVehicleSubsystemConfig(v);
+    var customSub = (cfg.customSubsystems && curCode) ? cfg.customSubsystems[curCode] : null;
+
+    // 1. Cập nhật phụ đề tiếng Anh ngay dưới tiêu đề chính (nếu JSON có khai báo subtitle)
+    if (mainHeadingEl && mainHeadingEl.nextElementSibling) {
+      var subEl = mainHeadingEl.nextElementSibling;
+      if (subEl.id !== 'amCustomSubInfoBox' && !subEl.querySelector('button') && (subEl.textContent || '').trim().length < 140) {
+        if (!subEl.dataset.amOrigSub) subEl.dataset.amOrigSub = subEl.textContent;
+        if (customSub && customSub.subtitle) {
+          if (subEl.textContent !== customSub.subtitle) subEl.textContent = customSub.subtitle;
+        } else if (subEl.dataset.amOrigSub && subEl.textContent !== subEl.dataset.amOrigSub) {
+          subEl.textContent = subEl.dataset.amOrigSub;
         }
-      } else {
-        if (oldReal) oldReal.remove();
-        if (svgEl) svgEl.style.display = '';
       }
+    }
+
+    // 2. Khung nội dung cấu tạo riêng bên cột trái (Overview, Nguyên lý, Thông số, Lưu ý xưởng)
+    var oldInfo = document.getElementById('amCustomSubInfoBox');
+    var hasLeftInfo = !!(customSub && (customSub.overview || customSub.principle || customSub.workshopNote || customSub.badge || (Array.isArray(customSub.specs) && customSub.specs.length)));
+    if (hasLeftInfo && mainHeadingEl && mainHeadingEl.parentElement) {
+      var infoSig = (v.id || '') + '|' + curCode + '|' + JSON.stringify({
+        b: customSub.badge, o: customSub.overview, p: customSub.principle, s: customSub.specs, w: customSub.workshopNote, img: customSub.imageUrl
+      });
+      if (!oldInfo || oldInfo.dataset.amSig !== infoSig) {
+        if (oldInfo) oldInfo.remove();
+        var box = document.createElement('div');
+        box.id = 'amCustomSubInfoBox';
+        box.dataset.amSig = infoSig;
+        box.className = 'my-3 p-4 rounded-2xl bg-sky-50/90 dark:bg-slate-800/90 border border-sky-200 dark:border-sky-800 space-y-2.5 text-xs';
+
+        var specsHtml = '';
+        if (Array.isArray(customSub.specs) && customSub.specs.length) {
+          specsHtml =
+            '<div class="pt-1">' +
+              '<div class="font-extrabold text-sky-900 dark:text-sky-300 mb-1">📏 Thông số kỹ thuật riêng:</div>' +
+              '<div class="flex flex-wrap gap-1.5">' +
+                customSub.specs.map(function (sp) {
+                  var label = (typeof sp === 'object' && sp !== null) ? ((sp.label ? sp.label + ': ' : '') + (sp.value || '')) : String(sp);
+                  return '<span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold">' + esc(label) + '</span>';
+                }).join('') +
+              '</div>' +
+            '</div>';
+        }
+
+        var customImgHtml = customSub.imageUrl
+          ? '<div class="pt-1"><img src="' + esc(customSub.imageUrl) + '" alt="' + esc(customSub.title || curCode) + '" class="w-full max-h-64 object-cover rounded-xl border border-sky-200 dark:border-slate-700" onerror="this.style.display=\'none\'" /></div>'
+          : '';
+
+        box.innerHTML =
+          '<div class="flex items-center justify-between flex-wrap gap-2">' +
+            '<span class="font-extrabold text-sky-800 dark:text-sky-300 uppercase tracking-wide">🔧 CẤU TẠO RIÊNG TRÊN ' + esc(v.shortName || v.name) + '</span>' +
+            (customSub.badge ? '<span class="px-2.5 py-0.5 rounded-full bg-sky-600 text-white font-bold text-[11px]">' + esc(customSub.badge) + '</span>' : '') +
+          '</div>' +
+          (customSub.overview ? '<p class="text-slate-700 dark:text-slate-200 leading-relaxed"><b class="text-slate-900 dark:text-white">Cấu tạo &amp; Bố trí:</b> ' + esc(customSub.overview) + '</p>' : '') +
+          (customSub.principle ? '<p class="text-slate-700 dark:text-slate-200 leading-relaxed"><b class="text-slate-900 dark:text-white">Nguyên lý làm việc:</b> ' + esc(customSub.principle) + '</p>' : '') +
+          specsHtml +
+          customImgHtml +
+          (customSub.workshopNote ? '<div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200"><b>💡 Lưu ý xưởng:</b> ' + esc(customSub.workshopNote) + '</div>' : '');
+
+        var anchor = (mainHeadingEl.nextElementSibling && mainHeadingEl.nextElementSibling.id !== 'amCustomSubInfoBox' && !mainHeadingEl.nextElementSibling.querySelector('button'))
+          ? mainHeadingEl.nextElementSibling
+          : mainHeadingEl;
+        anchor.insertAdjacentElement('afterend', box);
+      }
+    } else if (oldInfo) {
+      oldInfo.remove();
+    }
+
+    // 3. Ghi đè danh sách bộ phận nhỏ bên cột phải (nếu JSON có khai báo parts[])
+    var partsCards = Array.from(root.querySelectorAll('div, section')).filter(function (el) {
+      if (el.id === 'amCustomPartsBox') return false;
+      var txt = (el.textContent || '');
+      if (txt.indexOf('CHI TIẾT BỘ PHẬN NHỎ ĐANG CHỌN') < 0) return false;
+      return el.querySelectorAll('h2, h3').length <= 2 && txt.length < 3500;
+    });
+    var rightPanel = partsCards.length ? partsCards[partsCards.length - 1] : null;
+
+    if (rightPanel && customSub && Array.isArray(customSub.parts) && customSub.parts.length > 0) {
+      var partStateKey = (v.id || '') + '|' + curCode;
+      var curIdx = activeCustomPartIdx[partStateKey] || 0;
+      if (curIdx >= customSub.parts.length) curIdx = 0;
+
+      Array.from(rightPanel.children).forEach(function (ch) {
+        if (ch.id !== 'amCustomPartsBox' && ch.dataset.amOrigPartHidden !== '1') {
+          ch.dataset.amOrigPartHidden = '1';
+          ch.style.display = 'none';
+        }
+      });
+
+      var partSig = partStateKey + '|' + curIdx + '|' + JSON.stringify(customSub.parts);
+      var customBox = document.getElementById('amCustomPartsBox');
+      if (!customBox || customBox.parentElement !== rightPanel || customBox.dataset.amSig !== partSig) {
+        if (customBox) customBox.remove();
+        customBox = document.createElement('div');
+        customBox.id = 'amCustomPartsBox';
+        customBox.dataset.amSig = partSig;
+        customBox.className = 'space-y-3';
+
+        var activePart = customSub.parts[curIdx] || customSub.parts[0];
+        var pillsHtml = customSub.parts.map(function (pt, idx) {
+          var isAct = idx === curIdx;
+          var cls = isAct
+            ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-500 text-white shadow-sm cursor-pointer transition'
+            : 'px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition';
+          return '<button type="button" data-am-part-idx="' + idx + '" class="' + cls + '">' + (idx + 1) + '. ' + esc(pt.name || ('Bộ phận ' + (idx + 1))) + '</button>';
+        }).join('');
+
+        customBox.innerHTML =
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-xs font-extrabold text-sky-700 dark:text-sky-400 uppercase tracking-wide">BỘ PHẬN RIÊNG • ' + esc(v.shortName || '') + '</span>' +
+            '<span class="text-xs font-bold text-slate-400">Chi tiết ' + (curIdx + 1) + ' / ' + customSub.parts.length + '</span>' +
+          '</div>' +
+          '<div class="flex flex-wrap gap-1.5">' + pillsHtml + '</div>' +
+          '<div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2.5">' +
+            '<div class="flex items-center gap-3">' +
+              '<div class="w-8 h-8 rounded-full bg-amber-500 text-white font-extrabold text-sm flex items-center justify-center shrink-0">' + (curIdx + 1) + '</div>' +
+              '<div>' +
+                '<div class="font-extrabold text-sm text-slate-900 dark:text-white">' + esc(activePart.name || '') + '</div>' +
+                (activePart.en ? '<div class="text-xs text-slate-500 dark:text-slate-400">' + esc(activePart.en) + '</div>' : '') +
+              '</div>' +
+            '</div>' +
+            (activePart.imageUrl ? '<img src="' + esc(activePart.imageUrl) + '" alt="' + esc(activePart.name || '') + '" class="w-full max-h-48 object-cover rounded-xl border border-slate-200 dark:border-slate-700" onerror="this.style.display=\'none\'" />' : '') +
+            (activePart.desc ? '<p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed"><b class="text-slate-900 dark:text-white">Chức năng &amp; Cấu tạo:</b> ' + esc(activePart.desc) + '</p>' : '') +
+            (activePart.spec ? '<div class="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-xs text-sky-900 dark:text-sky-200"><b>📏 Thông số chuẩn:</b> ' + esc(activePart.spec) + '</div>' : '') +
+            (activePart.inspect ? '<div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200"><b>🔍 Kiểm tra &amp; Sửa chữa:</b> ' + esc(activePart.inspect) + '</div>' : '') +
+          '</div>';
+
+        customBox.addEventListener('click', function (ev) {
+          var btn = ev.target && ev.target.closest('button[data-am-part-idx]');
+          if (!btn) return;
+          activeCustomPartIdx[partStateKey] = parseInt(btn.getAttribute('data-am-part-idx'), 10) || 0;
+          renderCustomSubsystemDetails(root, v, curCode, mainHeadingEl);
+        });
+
+        rightPanel.appendChild(customBox);
+      }
+    } else {
+      var strayBox = document.getElementById('amCustomPartsBox');
+      if (strayBox) strayBox.remove();
+      Array.from(root.querySelectorAll('[data-am-orig-part-hidden="1"]')).forEach(function (el) {
+        el.style.display = '';
+        delete el.dataset.amOrigPartHidden;
+      });
     }
   }
 
-  function filterModule1Subsystems(root, p) {
+  function ensureModule1JsonButton(root, curCode) {
+    var step2El = Array.from(root.querySelectorAll('div, p, h3, h4, span')).find(function (el) {
+      if (el.id === 'amOpenJsonConfigBtn') return false;
+      var t = (el.textContent || '').trim();
+      return /^BƯỚC 2:\s*CHỌN HỆ THỐNG/i.test(t) && el.children.length <= 2;
+    });
+    if (!step2El) return;
+
+    var btn = document.getElementById('amOpenJsonConfigBtn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'amOpenJsonConfigBtn';
+      btn.type = 'button';
+      btn.className = 'ml-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-200 transition cursor-pointer align-middle';
+      btn.innerHTML = '📋 Nạp JSON Cấu tạo xe này';
+      step2El.appendChild(btn);
+    }
+    btn.onclick = function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      window.openVehicleJsonConfigModal(curCode);
+    };
+  }
+
+  function filterModule1Subsystems(root, p, v) {
     var subBtns = Array.from(root.querySelectorAll('button')).filter(function (b) {
       var orig = b.dataset.amOrig || (b.textContent || '').trim();
       return /^\d+\.\d+\.\s/.test(orig);
@@ -9392,7 +9937,7 @@ window.addEventListener('load', initApp);
       var orig = btn.dataset.amOrig;
       var m = orig.match(/^(\d+\.\d+)\./);
       var code = m ? m[1] : '';
-      var allowed = isSubsystemAllowed(orig, p);
+      var allowed = isSubsystemAllowed(orig, p, v);
       var active = isBtnActive(btn);
 
       if (!allowed) {
@@ -9400,7 +9945,7 @@ window.addEventListener('load', initApp);
         if (active) activeHidden = true;
       } else {
         btn.style.display = '';
-        var lbl = getAdaptedLabel(code, orig, p);
+        var lbl = getAdaptedLabel(code, orig, p, v);
         if (lbl && btn.textContent.trim() !== lbl) btn.textContent = lbl;
         if (!firstVisible) firstVisible = btn;
         if (active) activeVisible = btn;
@@ -9421,14 +9966,21 @@ window.addEventListener('load', initApp);
     var cm = (curBtn.dataset.amOrig || '').match(/^(\d+\.\d+)\./);
     if (!cm) return;
     var curCode = cm[1];
+
+    ensureModule1JsonButton(root, curCode);
+
+    var mainHeadingEl = null;
     Array.from(root.querySelectorAll('h2, h3, h4')).forEach(function (h) {
       var origH = h.dataset.amOrigH || (h.textContent || '').trim();
       if (origH.indexOf(curCode + '. ') === 0) {
         if (!h.dataset.amOrigH) h.dataset.amOrigH = origH;
-        var adapted = getAdaptedLabel(curCode, origH, p);
+        var adapted = getAdaptedLabel(curCode, origH, p, v);
         if (adapted && h.textContent.trim() !== adapted) h.textContent = adapted;
+        if (!mainHeadingEl) mainHeadingEl = h;
       }
     });
+
+    renderCustomSubsystemDetails(root, v, curCode, mainHeadingEl);
   }
 
   function filterModule2And3And4(root, p) {
@@ -9484,7 +10036,7 @@ window.addEventListener('load', initApp);
       var v = getActiveVehicle();
       var p = analyzeVehicle(v);
       patchModule0And0BPhotos(root, v);
-      filterModule1Subsystems(root, p);
+      filterModule1Subsystems(root, p, v);
       filterModule2And3And4(root, p);
     } catch (e) {
       console.warn('AutoMaster patch warning:', e);
